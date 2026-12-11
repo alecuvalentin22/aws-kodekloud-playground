@@ -10,6 +10,13 @@
 #   registry      ECR -> in-cluster registry:3 (PLATFORM_REGISTRY below)
 #   admin         generated password -> Secret jenkins/jenkins-admin (README)
 controller:
+  # PAUSED 2026-12-11 (Day 0 part 2, freeing RAM for Harbor and the lw-* platform).
+  # THE ONE SWITCH: 0 = paused, 1 = running. The chart documents `replicas: 0` as
+  # its maintenance mode: the StatefulSet stays, the pod goes, the PVC (jobs,
+  # credentials, build history) stays, Service and Ingress stay (the URL answers
+  # 503). Frees 1 GiB + 250m CPU of requests (about 0.8 GiB actually used).
+  # To resume: set 1 and push; the controller needs ~2-3 min to be Ready.
+  replicas: 0
   image:
     tag: "2.580.1-jdk25"
   resources:

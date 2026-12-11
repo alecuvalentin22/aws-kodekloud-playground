@@ -56,10 +56,11 @@
     - Jenkins:
         icon: jenkins.png
         href: http://jenkins.192.168.0.23.nip.io
-        description: "Pipelines, shared library, agents in the cluster"
-        siteMonitor: http://jenkins.jenkins.svc.cluster.local:8080/login
-        namespace: jenkins
-        podSelector: app.kubernetes.io/component=jenkins-controller
+        description: "PAUSED (0 replicas, PVC kept) - resume: values/jenkins.yaml controller.replicas"
+        # Paused 2026-12-11 (README "Day 0 changes"); restore these three lines on resume:
+        # siteMonitor: http://jenkins.jenkins.svc.cluster.local:8080/login
+        # namespace: jenkins
+        # podSelector: app.kubernetes.io/component=jenkins-controller
     - Registry:
         icon: docker.png
         href: http://registry.192.168.0.23.nip.io
