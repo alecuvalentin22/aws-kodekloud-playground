@@ -4,7 +4,7 @@
 #   manifests/guardrails/namespaces.yaml     owner=ceo on every namespace of the lab owner
 #   manifests/guardrails/priorityclasses.yaml ceo-platform / lw-platform / lw-ci
 #   manifests/guardrails/lw-ci.yaml          namespace lw-ci + ResourceQuota + LimitRange
-#   manifests/guardrails/rbac.yaml           what her certificate may do; the break-glass group
+#   manifests/guardrails/rbac.yaml           her group = cluster-admin (the fence is an accident guard)
 #   manifests/guardrails/policy.yaml         ValidatingAdmissionPolicy lw-guardrails, lw-pod-priority
 #
 # Needs project homelab to allow namespace lw-ci (project.yaml, applied by hand BEFORE
@@ -12,7 +12,7 @@
 # The policy only ever matches her identities (see policy.yaml): this Application's own
 # service account (argocd) and every controller are out of its reach.
 # Undo: delete this file. The namespaces keep their label and never get deleted (Prune=false,
-# Delete=false); the policy and RBAC go away, so her certificate is then read-only plus exec.
+# Delete=false); the policy AND her cluster-admin binding go away (she then has no rights; re-add the file).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

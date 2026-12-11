@@ -1,11 +1,14 @@
-# lw-guardrails: what the trainee's identities may NOT change. Kubernetes 1.33
+# lw-guardrails: what the trainee's identities may NOT change. She is cluster-admin by RBAC
+# (rbac.yaml, decision of the lab owner): this policy is an ACCIDENT GUARD for the lab owner's
+# tools, not a security boundary. She can impersonate past it and can delete these policy
+# objects (see below); Argo CD's selfHeal restores them, etcd snapshots run every 6 h. Kubernetes 1.33
 # ValidatingAdmissionPolicy (GA since 1.30), CEL, no webhook, nothing to run.
 #
 # WHO is restricted (matchConditions, evaluated first; a request from anyone else
 # never reaches the rules, so the lab owner's Argo CD, kubelets, controllers, RKE2
 # and `system:admin` are structurally out of scope):
 #   - user `antonia`, group `larchwood-engineers` (her human certificate)
-#   - group `larchwood-bootstrap` (the break-glass certificate)
+#   - group `larchwood-bootstrap` (a stale break-glass certificate, if any; no RBAC of its own now)
 #   - any service account in a namespace named lw-* (HER Argo CD, operators, runners)
 #
 # WHAT is refused for them (create, update/patch, delete, and exec/attach/port-forward):
@@ -27,8 +30,8 @@
 # (RKE2's own ClusterRoles, ...) - she needs ClusterRoles and CRDs of her own, so
 # those kinds stay open; and THESE POLICY OBJECTS THEMSELVES: Kubernetes exempts
 # ValidatingAdmissionPolicy/Binding from admission policies (verified on 1.33), so rule 5
-# below is dead letter for them and only RBAC protects them. Her human has no such
-# RBAC; her service accounts, cluster-admin, do. Argo CD's selfHeal restores a deleted
+# below is dead letter for them and only RBAC protects them. She is cluster-admin, so she
+# (human and service accounts alike) can delete them. Argo CD's selfHeal restores a deleted
 # policy within seconds; tests/guardrails.sh shows the cell as allow.
 #
 # Debugging a refusal: `kubectl get validatingadmissionpolicy lw-guardrails -o yaml`

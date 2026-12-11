@@ -52,8 +52,14 @@ apps must survive her mistakes. Everything is in
 | `namespaces.yaml` | `owner=ceo` on every namespace of the lab owner, by server-side apply (only the label, `Prune=false,Delete=false`). `homepage` and `demo-ci` get it in their own manifests; `harbor` is created empty now. A NEW lab namespace: add it there |
 | `priorityclasses.yaml` | `ceo-platform` 1000000 (opt in per workload), `lw-platform` -100, `lw-ci` -1000 + `preemptionPolicy: Never`. Existing workloads have no class = 0, so hers sit **below** them and can never preempt them. Nothing of the lab owner's was changed (a class on Prometheus/Argo CD means a restart); adopt `ceo-platform` per chart value when wanted |
 | `lw-ci.yaml` | namespace `lw-ci` (`owner=infra`), ResourceQuota 4 CPU / 8 GiB (requests = limits), 20 pods, LimitRange defaults. Her runner goes here with `priorityClassName: lw-ci` |
-| `rbac.yaml` | her certificate: built-in `view` (no Secrets), `lw-cluster-reader` (nodes, CRDs, storage, the policy), `lw-operator` (exec/attach/port-forward). Break-glass: group `larchwood-bootstrap` = `cluster-admin` for her one-time Argo CD install |
+| `rbac.yaml` | one ClusterRoleBinding: group `larchwood-engineers` = built-in `cluster-admin` (decision of the lab owner, 2026-12-11: "full autonomy"). The old read-only roles, `lw-operator` and the `larchwood-bootstrap` break-glass binding are gone |
 | `policy.yaml` | the ValidatingAdmissionPolicy `lw-guardrails` (+ `lw-pod-priority`) |
+
+**She is cluster-admin; the fence is an accident guard, not a security boundary.** RBAC lets her
+do anything (including reading every Secret and impersonating). The policy below only stops
+mistakes against the lab owner's tools. The safety net: etcd snapshots every 6 h (copied off the
+node), and the lab owner's Argo CD self-heals every app it manages (RBAC and policy included).
+The "no manual changes in `lw-*`" rule is an agreement, checked by detection in her accept jobs.
 
 **Policy.** Only requests from `antonia`, the groups `larchwood-engineers` / `larchwood-bootstrap`
 and service accounts of namespaces `lw-*` are ever evaluated; the lab owner's Argo CD, the
@@ -69,19 +75,15 @@ The matrix, run on a throwaway kind 1.33 cluster before it ever touched this one
 [`tests/guardrails.sh`](tests/guardrails.sh) (safe on the live cluster: dry-run only).
 
 **Trade-offs and holes.**
-- exec/port-forward are granted by RBAC cluster-wide and narrowed to `lw-*` by the policy only.
-  If the policy is missing, `lw-operator` is exec into the lab owner's pods. `view` also shows her
-  pod `env` values in plain text, ConfigMaps and logs of every namespace.
-- Admission policies cannot guard their own objects (measured): a cluster-admin, i.e. the break-glass
-  group or her Argo CD's service account once bound to cluster-admin, can delete `lw-guardrails`;
-  selfHeal restores it. A cluster-admin can also impersonate `system:admin`, which no identity
-  rule sees. This is an accident guard. RBAC cannot express "admin except these", so the break-glass
-  certificate must stay short-lived and ledgered.
+- Admission policies cannot guard their own objects (measured): she, as cluster-admin, can delete
+  `lw-guardrails`; selfHeal restores it. She can also impersonate `system:admin`, which no identity
+  rule sees. RBAC cannot express "admin except these", so the guard only stops accidents.
+  `tests/guardrails.sh` shows both as known holes.
 - kube-system is closed to her: operators that elect leaders there (cert-manager's default) must
   be pointed at their own namespace. Her Helm release must not be called `argocd` (it would
   collide with ClusterRoles `argocd-*`; the policy would refuse the update, not adopt them).
 - Cluster-scoped objects of the lab owner that are neither labelled nor Argo-stamped (RKE2's own
-  ClusterRoles) are protected by RBAC only: she needs ClusterRoles of her own, so the kind stays open.
+  ClusterRoles) are NOT protected: she is cluster-admin and needs ClusterRoles and CRDs of her own, so those kinds stay open.
 - A pod of hers without `priorityClassName` has priority 0, equal to his; she must set `lw-platform`.
 
 **Local DNS in pods.** `02-cluster-dns` forwards `lab.internal` to `192.168.0.23:5300` from the
