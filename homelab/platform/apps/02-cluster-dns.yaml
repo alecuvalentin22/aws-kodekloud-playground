@@ -1,0 +1,25 @@
+# Wave 1. Pods resolve *.lab.internal: a HelmChartConfig for RKE2's rke2-coredns that
+# forwards that one zone to the lab's DNS (192.168.0.23:5300). manifests/dns/helmchartconfig.yaml
+# has the why, the effect (the two CoreDNS pods roll once) and the undo (delete this file).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-dns
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  source:
+    repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
+    targetRevision: feat/playground
+    path: homelab/platform/manifests/dns
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - ServerSideApply=true
+      - ServerSideDiff=true
+      - FailOnSharedResource=true

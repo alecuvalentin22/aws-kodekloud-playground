@@ -1,0 +1,67 @@
+# Pods resolve *.lab.internal (the lab's own names, http://argocd.lab.internal ...).
+#
+# The names are served by CoreDNS in WSL (roles/homelab, tag dns): authoritative for
+# lab.internal only, on UDP/TCP 192.168.0.23:5300 (not 53, see homelab/README.md
+# "Local DNS"). The cluster's CoreDNS (RKE2 package rke2-coredns, in kube-system)
+# does not know that zone, so it sent such a name to the node's resolver and got
+# NXDOMAIN or nothing. This adds a second server block that forwards just that zone.
+#
+# Why a HelmChartConfig and not a file in /var/lib/rancher/rke2/server/manifests:
+# this repo has no role that writes RKE2 manifests, and a HelmChartConfig is an
+# ordinary object that RKE2's helm-controller watches (it merges `valuesContent` over
+# the packaged chart's values, name and namespace must equal the HelmChart's). So
+# Argo CD can own it. The packaged chart is rke2-coredns 1.46.002 (RKE2 v1.33); the
+# `.:53` block below is the chart's own default, copied because Helm replaces a list
+# instead of merging it. After an RKE2 upgrade, diff it against the new chart:
+#   helm show values rke2-coredns --repo https://rke2-charts.rancher.io | sed -n '/^servers:/,/^# Complete/p'
+#
+# Effect of syncing: helm-controller upgrades rke2-coredns, the two CoreDNS pods roll
+# one at a time (cluster DNS keeps answering, there are two replicas).
+# Undo: delete this Application (or the file); the controller reverts to defaults.
+#
+# Limits: while the lab sleeps the PC (and so :5300) is gone, and these names fail
+# in pods like they do for the Macs. Only lab.internal is forwarded; everything else
+# keeps going to the node's resolver, so nothing else changes.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: rke2-coredns
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    servers:
+    - zones:
+      - zone: .
+        use_tcp: true
+      port: 53
+      plugins:
+      - name: errors
+      - name: health
+        configBlock: |-
+          lameduck 10s
+      - name: ready
+      - name: kubernetes
+        parameters: in-addr.arpa ip6.arpa
+        configBlock: |-
+          pods insecure
+          fallthrough in-addr.arpa ip6.arpa
+          ttl 30
+      - name: prometheus
+        parameters: 0.0.0.0:9153
+      - name: forward
+        parameters: . /etc/resolv.conf
+      - name: cache
+        parameters: 30
+      - name: loop
+      - name: reload
+      - name: loadbalance
+    - zones:
+      - zone: lab.internal
+        use_tcp: true
+      port: 53
+      plugins:
+      - name: errors
+      - name: cache
+        parameters: 30
+      - name: forward
+        parameters: . 192.168.0.23:5300

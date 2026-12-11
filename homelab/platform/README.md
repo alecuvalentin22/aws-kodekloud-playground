@@ -84,6 +84,12 @@ The matrix, run on a throwaway kind 1.33 cluster before it ever touched this one
   ClusterRoles) are protected by RBAC only: she needs ClusterRoles of her own, so the kind stays open.
 - A pod of hers without `priorityClassName` has priority 0, equal to his; she must set `lw-platform`.
 
+**Local DNS in pods.** `02-cluster-dns` forwards `lab.internal` to `192.168.0.23:5300` from the
+cluster CoreDNS, so `http://argocd.lab.internal` resolves (to the PC's LAN address) inside pods.
+Check after the sync, from a pod (first confirm pods can reach the PC's LAN address on 5300 and 80):
+`kubectl run dnstest --rm -it --restart=Never --image=busybox:1.37 -- nslookup argocd.lab.internal`.
+It stops resolving while the lab sleeps, like on the Macs.
+
 ## What is deployed
 
 The "JD line" column uses the wording of the README's requirements table and
@@ -94,6 +100,7 @@ Docker"); the job description itself is not in the repo.
 |---|---|---|---|---|
 | - | Argo CD (installed by hand from the official manifest, see [`../argocd/README.md`](../argocd/README.md); not managed by this tree) | the GitOps controller | app v3.6.6 (`ARGOCD_VERSION`), `installationID: homelab` | GitOps / declarative delivery |
 | -1 | `01-guardrails` | owner=ceo labels, PriorityClasses, namespace `lw-ci` + quota, RBAC and the admission policy for the trainee ([Guardrails](#guardrails-for-the-larchwood-platform-day-0-part-2)) | n/a (plain manifests, K8s 1.33 ValidatingAdmissionPolicy) | least privilege / multi-tenancy |
+| 1 | `02-cluster-dns` | `*.lab.internal` resolvable from pods: HelmChartConfig for `rke2-coredns` | n/a | DNS / cluster add-on config |
 | 0 | `00-local-path-storage` | default, node-local StorageClass (RKE2 has none) | **v0.0.37, released 2026-08-05** | Kubernetes storage / stateful workloads |
 | 2 | `20-kube-prometheus-stack` | Prometheus + Alertmanager + Grafana | chart 88.6.2 (`KPS_VERSION`) | Monitoring / observability |
 | 3 | `30-registry` | plain `registry:3` for CI images | **registry 3.1.1, pushed 2026-09-21** | Docker image build + push |
