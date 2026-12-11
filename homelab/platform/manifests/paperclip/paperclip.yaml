@@ -52,6 +52,11 @@ spec:
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {memory: 64Mi}
+      volumes:
+        - name: tools
+          configMap:
+            name: paperclip-tools
+            defaultMode: 0555
       containers:
         - name: paperclip
           image: ghcr.io/paperclipai/paperclip:2026.1207.0
@@ -121,6 +126,7 @@ spec:
             limits: {memory: 2Gi}
           volumeMounts:
             - {name: data, mountPath: /paperclip}
+            - {name: tools, mountPath: /opt/paperclip-tools, readOnly: true}
   volumeClaimTemplates:
     - apiVersion: v1
       kind: PersistentVolumeClaim

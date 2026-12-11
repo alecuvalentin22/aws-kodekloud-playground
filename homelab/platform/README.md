@@ -555,6 +555,15 @@ on stdin; delete the tar afterwards. Only then bump the tag. Never delete the na
 (StorageClass reclaim policy is Delete). The company, agents and budgets live in the database
 (not in git); the login for the CEO is in `~/.config/larchwood/paperclip-admin.txt`.
 
+Helper agents (Mentor, On-call Lead, PM; created through the Paperclip API, not in git): the PM's routine
+"Context refresh" runs `/opt/paperclip-tools/export-context.py` (a ConfigMap from `manifests/paperclip/context/`)
+and writes the trainee-visible GitLab content (backlog issues, handbook, ai-kit docs, wikis, READMEs, `lab.md`)
+to `/paperclip/shared/context` on the Paperclip volume, read-only by convention; the script refuses anything
+under `larchwood-stays/ceo`. Read-only cluster access for the agents: ServiceAccount `agents-view` bound to the
+built-in `view` ClusterRole (`manifests/paperclip/agents-view-rbac.yaml`); its token Secret is made by
+`paperclip-setup.sh agents-token` and stored in Paperclip as a company secret. The image has no `kubectl`, so
+the agents call the API with curl.
+
 ### Tracker (Plane)
 
 Plane Community Edition (`apps/80-plane.yaml`, `values/plane.yaml`, wave 8) is the

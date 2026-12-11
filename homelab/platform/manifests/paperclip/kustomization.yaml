@@ -16,3 +16,14 @@ resources:
   - paperclip.yaml
   - ingress.yaml
   - agents-view-rbac.yaml
+configMapGenerator:
+  # The context exporter the PM runs and the lab facts it publishes to the agents
+  # (context/export-context.py: only her-visible GitLab content, never larchwood-stays/ceo).
+  # Content-hash name: a change rolls the StatefulSet.
+  - name: paperclip-tools
+    options:
+      labels:
+        app.kubernetes.io/name: paperclip
+    files:
+      - context/export-context.py
+      - context/lab.md
