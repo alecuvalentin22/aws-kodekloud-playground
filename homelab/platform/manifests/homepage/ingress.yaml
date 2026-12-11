@@ -1,6 +1,7 @@
 # Two ways in, both plain http on the home Wi-Fi (same decision as
 # ../lan-ingress/ingresses.yaml):
 #   http://home.192.168.0.23.nip.io   the named host
+#   http://home.lab.internal          the same, via the lab's own DNS (homelab/mac/dns-setup.sh)
 #   http://192.168.0.23/              the host-less rule: any Host that no other
 #                                      Ingress claims (the bare IP, a typo)
 #
@@ -22,6 +23,13 @@ spec:
   ingressClassName: nginx
   rules:
     - host: home.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: homepage, port: {name: http}}
+    - host: home.lab.internal
       http:
         paths:
           - path: /

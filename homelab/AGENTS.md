@@ -43,7 +43,7 @@ Mac ──ssh──▶ homelab-1      Windows 11 laptop, OpenSSH, admin PowerShe
 |---|---|
 | LAN address | `192.168.0.23` (source of truth: [`lan.env`](lan.env); new router? [`windows/START-HERE.md`](windows/START-HERE.md) "New router?", then `mac/readdress.sh <ip>`) |
 | Start page (every tool) | http://home.192.168.0.23.nip.io |
-| Tools | `http://<tool>.192.168.0.23.nip.io`: argocd, grafana, jenkins, artifactory, backstage, registry, headlamp, tracker. Login `admin` + the shared password (Plane: `admin@homelab.local`) |
+| Tools | `http://<tool>.192.168.0.23.nip.io`: argocd, grafana, jenkins, artifactory, backstage, registry, headlamp, tracker. Same names as `http://<tool>.lab.internal` (not tracker) on Macs that ran `sudo homelab/mac/dns-setup.sh`: see README "Local DNS" (CoreDNS on UDP/TCP 5300, not 53). Login `admin` + the shared password (Plane: `admin@homelab.local`) |
 | Kubernetes API (home-lab RKE2) | `export KUBECONFIG=<repo>/homelab/generated/rke2-lan.kubeconfig` (git-ignored, on the owner's Mac) |
 | Playground (kind) on the box | Jenkins `:30094`, Gitea `:30300`, demo-api `:30095`; logins in `~/.local/state/platform-lab-playground/creds.env` on the box |
 | SSH config | owner: `~/.ssh/config.d/homelab`; others: `mac/join.sh` writes `~/.ssh/config.d/homelab-join` and pins the host keys |
@@ -59,6 +59,7 @@ Only the **home Wi-Fi** (192.168.0.0/24) can reach it. Plain HTTP, on the owner'
 | Change a platform tool | edit `homelab/platform/apps/*.yaml` (chart + version) or `values/<tool>.yaml`, commit, push to `feat/playground`; Argo CD syncs. New namespace or Helm repo: add it to `platform/project.yaml` and `kubectl apply -f` it by hand. See [`platform/README.md`](platform/README.md) |
 | Playground healthy? | `ssh homelab-1-wsl '~/platform-lab/playground/play doctor'` (rebuild: `.../playground/setup/up.sh`) |
 | Update the box's checkout | `ssh homelab-1-wsl 'cd ~/platform-lab && git pull --ff-only origin feat/playground'` |
+| Local DNS (`*.lab.internal`) | `homelab/mac/lan-dns.sh` (lab side: `--tags dns`), `sudo homelab/mac/dns-setup.sh` (each Mac). README "Local DNS" |
 | Change box config (tools, timers, HAProxy...) | Ansible from the Mac, **only the tag you need**: `ansible-playbook -i homelab/inventory.ini playbooks/homelab.yml --tags <tag>` (e.g. `power`, `awscli`, `lan_ingress`, `backups`). See [`README.md`](README.md) |
 | Let someone else in | `mac/authorize-key.sh their_key.pub [--full\|--remove]`; they run `mac/join.sh` |
 | AWS drills from the box | owner: `mac/send-aws.sh [--creds-only]`; or `playground/setup/aws-creds.sh` on the box (keys pasted, never `~/.aws`) |

@@ -1,0 +1,18 @@
+# Managed by Ansible (roles/homelab/tasks/dns.yml). Authoritative for one zone, nothing else.
+{{ homelab_dns_domain }}:{{ homelab_dns_port }} {
+    bind {{ homelab_dns_lan_ip }}
+    acl {
+        allow net {{ homelab_dns_lan_cidr }} 127.0.0.0/8
+        block
+    }
+    file /etc/coredns/{{ homelab_dns_domain }}.db
+    errors
+}
+
+# Every other name: REFUSED. No forward, no cache, so this is not a recursive resolver.
+.:{{ homelab_dns_port }} {
+    bind {{ homelab_dns_lan_ip }}
+    template ANY ANY {
+        rcode REFUSED
+    }
+}

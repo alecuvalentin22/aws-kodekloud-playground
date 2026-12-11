@@ -68,7 +68,10 @@ backstage:
     backend:
       baseUrl: http://backstage.192.168.0.23.nip.io
       cors:
-        origin: http://backstage.192.168.0.23.nip.io
+        # Both names: the page may be opened on either, and the API (baseUrl above) is called from it.
+        origin:
+          - http://backstage.192.168.0.23.nip.io
+          - http://backstage.lab.internal
       # Required over plain http: the default CSP ends in
       # upgrade-insecure-requests, the browser rewrites every script URL to
       # https://, nothing serves that, and the page is blank with HTTP 200.

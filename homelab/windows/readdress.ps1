@@ -18,6 +18,7 @@
          Homelab-SSH-LAN-In              (bootstrap.ps1)
          Homelab-LAN-Ingress-In          (lan-ingress.ps1)
          Homelab-LAN-Ingress-HyperV-In   (lan-ingress.ps1, into WSL)
+       and, if lan-dns.ps1 added them, the four Homelab-LAN-DNS-* rules (UDP+TCP twins)
     4. prints the new IP and the MAC for the Mac side (homelab/mac/readdress.sh)
        and for the DHCP reservation on the router.
 
@@ -34,6 +35,8 @@ $ErrorActionPreference = 'Stop'
 $SshRule  = 'Homelab-SSH-LAN-In'
 $HostRule = 'Homelab-LAN-Ingress-In'
 $HvRule   = 'Homelab-LAN-Ingress-HyperV-In'
+$DnsRules   = 'Homelab-LAN-DNS-In', 'Homelab-LAN-DNS-In-TCP'         # lan-dns.ps1: optional
+$DnsHvRules = 'Homelab-LAN-DNS-HyperV-In', 'Homelab-LAN-DNS-HyperV-In-TCP'
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Ok($msg)   { Write-Host "    ok  $msg" -ForegroundColor Green }
@@ -74,6 +77,9 @@ if (Get-NetFirewallHyperVRule -Name $HvRule -ErrorAction SilentlyContinue) {
   Set-NetFirewallHyperVRule -Name $HvRule -RemoteAddresses $AllowFrom -Profiles Private
   Ok $HvRule
 } else { $missing += $HvRule }
+# The DNS rules exist only if lan-dns.ps1 was run: re-scope them when present, never complain.
+foreach ($r in $DnsRules) { if (Get-NetFirewallRule -Name $r -ErrorAction SilentlyContinue) { Set-NetFirewallRule -Name $r -RemoteAddress $AllowFrom -Profile Private; Ok $r } }
+foreach ($r in $DnsHvRules) { if (Get-NetFirewallHyperVRule -Name $r -ErrorAction SilentlyContinue) { Set-NetFirewallHyperVRule -Name $r -RemoteAddresses $AllowFrom -Profiles Private; Ok $r } }
 if ($missing) { Write-Warning "Not found (so not changed): $($missing -join ', '). $SshRule comes from bootstrap.ps1, the other two from lan-ingress.ps1." }
 
 Get-NetFirewallRule -Name $SshRule, $HostRule -ErrorAction SilentlyContinue | ForEach-Object {

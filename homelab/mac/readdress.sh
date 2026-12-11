@@ -19,6 +19,9 @@
 #      - the WSL forwarder (HAProxy binds the playground ports to the LAN IP): lan-ingress.sh --ansible
 #      - the API certificate gets the new IP: lan-kube-api.sh --yes
 #      - Argo CD's own Ingress (not managed by Argo): kubectl apply -k homelab/argocd
+#      - the lab's DNS (CoreDNS answers lab.internal -> the new IP), if it was set up
+#        (lan-dns.sh): lan-dns.sh --ansible; and THIS Mac's /etc/resolver/internal
+#        (dns-setup.sh, sudo) if it has one. Other Macs: run dns-setup.sh again.
 #   4. prints the git commands: Argo CD syncs the rest from the branch once it is pushed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -81,6 +84,15 @@ ssh -n -o BatchMode=yes -o ConnectTimeout=10 homelab-1 'exit 0' \
   || { echo "ssh homelab-1 ($NEW) does not answer: run homelab/windows/readdress.ps1 on the PC first (START-HERE.md)." >&2; exit 1; }
 ok "ssh homelab-1 -> $NEW"
 "$HERE/mac/lan-ingress.sh" --ansible
+# The zone and the resolver follow the address too. Only if DNS was ever set up on the lab.
+if ssh -n -o BatchMode=yes homelab-1-wsl 'systemctl cat coredns.service' >/dev/null 2>&1; then
+  "$HERE/mac/lan-dns.sh" --ansible
+  ok "DNS: lab.internal -> $NEW"
+  if [[ -f /etc/resolver/internal ]] && grep -qF 'homelab/mac/dns-setup.sh' /etc/resolver/internal; then
+    echo "    this Mac's /etc/resolver/internal still says $OLD: run  sudo $HERE/mac/dns-setup.sh"
+    sudo -n "$HERE/mac/dns-setup.sh" >/dev/null 2>&1 && ok "this Mac's /etc/resolver/internal -> $NEW" || true
+  fi
+fi
 HOMELAB_LAN_IP="$NEW" "$HERE/mac/lan-kube-api.sh" --yes
 KUBECONFIG="$HERE/generated/rke2-lan.kubeconfig" \
   kubectl apply --server-side --field-manager=homelab-argocd -k "$HERE/argocd"
@@ -92,4 +104,5 @@ cat <<MSG
       (Argo CD then re-syncs every Ingress, the homepage and the probes from the branch)
     Router: reserve $NEW for the PC's MAC, so the next reboot does not move it again.
     Start page: http://home.$NEW.nip.io
+    DNS (if used): every Mac with /etc/resolver/internal runs  sudo homelab/mac/dns-setup.sh  (reads lan.env)
 MSG

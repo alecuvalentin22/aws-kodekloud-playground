@@ -1,0 +1,8 @@
+; Managed by Ansible (roles/homelab/tasks/dns.yml). Every name under the zone is the PC.
+$ORIGIN {{ homelab_dns_domain }}.
+$TTL {{ homelab_dns_ttl }}
+@   IN SOA ns.{{ homelab_dns_domain }}. hostmaster.{{ homelab_dns_domain }}. ( 1 3600 600 86400 {{ homelab_dns_ttl }} )
+@   IN NS  ns.{{ homelab_dns_domain }}.
+ns  IN A   {{ homelab_dns_lan_ip }}
+@   IN A   {{ homelab_dns_lan_ip }}
+*   IN A   {{ homelab_dns_lan_ip }}

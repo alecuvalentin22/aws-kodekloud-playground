@@ -33,9 +33,13 @@ ingress:
   ingressClassName: nginx
   annotations:
     nginx.ingress.kubernetes.io/auth-url: http://headlamp-auth.headlamp.svc.cluster.local:8080/check
-    nginx.ingress.kubernetes.io/auth-signin: http://headlamp.192.168.0.23.nip.io/_auth/login
+    nginx.ingress.kubernetes.io/auth-signin: http://$host/_auth/login   # $host: the name the browser used (nip.io or lab.internal)
   hosts:
     - host: headlamp.192.168.0.23.nip.io
+      paths:
+        - path: /
+          type: Prefix
+    - host: headlamp.lab.internal
       paths:
         - path: /
           type: Prefix

@@ -218,6 +218,7 @@ networking) -> HAProxy in WSL, **layer 4, TCP passthrough** (TLS is never termin
 | 30094 | Jenkins (playground) | open |
 | 30095 | demo-api (playground) | open |
 | 30300 | Gitea (playground) | open |
+| 5300 (UDP+TCP) | the lab's DNS for `*.lab.internal` (opt-in, see "Local DNS") | open to the LAN once `lan-dns.sh` has run |
 | 9345 | RKE2 supervisor / node join | **closed** (not forwarded, not in the firewall rule) |
 | 2379, 2380 | etcd | **closed** |
 | 10250 | kubelet | **closed** |
@@ -260,6 +261,80 @@ The `haproxy` package stays installed and held. Mirrored networking means Window
 keep these ports free; the role refuses to start on top of another listener in WSL, and the
 script warns if Windows itself listens on them. To drop only some ports, edit
 `homelab_lan_tcp_forwards` and re-run with `-Ports` (without them) for the firewall.
+
+## Local DNS: http://<tool>.lab.internal
+
+Short names without touching the router. The lab sleeps at night (01:00-07:30, and after 3 h
+idle), so the router's DNS must not depend on it: a router-wide resolver that sleeps takes the
+house's internet with it. Instead each Mac sends only names ending in `.internal` to the lab.
+
+```bash
+homelab/mac/lan-dns.sh                  # once, from the owner's Mac: Windows firewall rules, then CoreDNS in WSL
+sudo homelab/mac/dns-setup.sh           # on EVERY Mac that should use the names (writes /etc/resolver/internal)
+homelab/mac/dns-setup.sh --status       # what is configured, and does it answer (no sudo)
+sudo homelab/mac/dns-setup.sh --remove  # undo on that Mac
+homelab/mac/lan-dns.sh --uninstall      # undo on the lab: removes the rules, stops CoreDNS
+```
+
+| Name | Goes to | Also (still works) |
+|---|---|---|
+| `http://home.lab.internal` | start page | `http://home.192.168.0.23.nip.io` |
+| `http://argocd.lab.internal` | Argo CD | `argocd.192.168.0.23.nip.io` |
+| `http://grafana.lab.internal` | Grafana | `grafana.192.168.0.23.nip.io` |
+| `http://jenkins.lab.internal` | Jenkins (platform) | `jenkins.192.168.0.23.nip.io` |
+| `http://artifactory.lab.internal` | Artifactory | `artifactory.192.168.0.23.nip.io` |
+| `http://backstage.lab.internal` | Backstage | `backstage.192.168.0.23.nip.io` |
+| `http://registry.lab.internal` | registry UI (basic auth) | `registry.192.168.0.23.nip.io` |
+| `http://headlamp.lab.internal` | Headlamp | `headlamp.192.168.0.23.nip.io` |
+| `http://tracker.192.168.0.23.nip.io` | Plane: **nip.io only for now** (the chart gives one host and Plane's CORS/CSRF are pinned to it) | |
+
+**How it works.** `*.lab.internal` and `lab.internal` are one wildcard A record to the PC's LAN
+address (`HOMELAB_LAN_IP` in [`lan.env`](lan.env)). From there the path is the one in "LAN access":
+HAProxy (layer 4) -> ingress-nginx, which routes on the Host header. So a new name is only
+a new `host:` on an Ingress; HAProxy and DNS need nothing. The `.lab.internal` hosts are the
+second host of each Ingress in [`platform/manifests/lan-ingress/`](platform/manifests/lan-ingress/ingresses.yaml),
+[`argocd/ingress.yaml`](argocd/ingress.yaml), the homepage and Headlamp; they hold no IP, so
+`readdress.sh` has nothing to rewrite there.
+
+**The server.** CoreDNS 1.15.0 (release asset pinned by sha256) as the systemd unit `coredns` in
+WSL, role `roles/homelab`, `tasks/dns.yml`, tag `dns`, opt-in like the forwarder
+(`homelab_dns`; `lan-dns.sh` sets it). It is **authoritative for `lab.internal` only**: no
+forward and no cache plugin, so every other name is answered `REFUSED`; it is not a resolver for
+anything. It binds only the PC's LAN address, and the `acl` plugin answers only the LAN subnet
+(plus loopback) on top of the firewall.
+
+**Why port 5300, not 53.** In WSL mirrored mode, inbound traffic for port 53 never reaches the
+distro: Windows drops it at its transport layer (seen as a Filtering Platform drop, event 5152)
+although the Defender and Hyper-V allow rules were in place, while the same rules deliver 5300
+immediately (WSL's DNS tunnel owns `:53` in mirrored mode; Windows itself listens on neither,
+and stopping ICS/SharedAccess changed nothing). macOS resolver files take a port, so
+`/etc/resolver/internal` says `nameserver 192.168.0.23` + `port 5300` (the port is
+`HOMELAB_DNS_PORT` in `lan.env`). Anything that cannot take a port (an iPhone, a Windows PC,
+`dig` without `-p`) cannot use the names; use the nip.io ones there.
+
+**Windows side.** [`windows/lan-dns.ps1`](windows/lan-dns.ps1): Defender rules
+`Homelab-LAN-DNS-In` (UDP) and `-In-TCP`, and Hyper-V rules `Homelab-LAN-DNS-HyperV-In` /
+`-TCP` for the WSL creator id, all scoped to the LAN subnet, Private profile. It checks that
+nothing on Windows listens on the port; no port proxy is needed in mirrored mode.
+`windows/readdress.ps1` re-scopes them after a router change.
+
+**Check** (from a Mac on the Wi-Fi, no sudo):
+
+```bash
+dig -p 5300 @192.168.0.23 argocd.lab.internal +short      # 192.168.0.23
+dig -p 5300 @192.168.0.23 google.com | grep status        # REFUSED: not an open resolver
+dscacheutil -q host -a name argocd.lab.internal            # after dns-setup.sh
+curl -s -o /dev/null -w '%{http_code}\n' http://argocd.lab.internal/   # 200 once Argo has synced the new hosts
+```
+
+Names stop resolving while the lab sleeps (the nip.io ones keep resolving, nothing answers
+behind them either). New router or IP: `homelab/mac/readdress.sh <ip>` re-renders the zone;
+every Mac re-runs `sudo homelab/mac/dns-setup.sh` after pulling `lan.env`.
+
+**Later: TLS.** Plain http, like the nip.io names. The upgrade path is cert-manager with an
+internal CA issuing a wildcard `*.lab.internal` certificate, with that CA trusted on each Mac
+(not done: it needs cert-manager in `platform/apps`, a `tls:` block per Ingress, which also makes
+ingress-nginx redirect to https, and the CA distributed to every candidate's Mac).
 
 ## AWS from the box
 

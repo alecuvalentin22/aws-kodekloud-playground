@@ -199,6 +199,12 @@
   when: homelab_lan_ingress | bool
   tags: [lan_ingress]
 
+# --- LAN DNS for lab.internal (opt-in; homelab/mac/lan-dns.sh) ---------------------------------
+- name: LAN DNS (CoreDNS, authoritative for lab.internal)
+  ansible.builtin.import_tasks: dns.yml
+  when: homelab_dns | bool
+  tags: [dns]
+
 # --- Off-VM copies of the etcd snapshots ------------------------------------------------
 - name: etcd snapshot backups
   ansible.builtin.import_tasks: backups.yml

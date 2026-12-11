@@ -1,8 +1,9 @@
 # Argo CD UI/API through RKE2's bundled ingress-nginx.
 #
-# Two hosts:
+# Three hosts (the third, argocd.lab.internal, is the lab's own DNS: homelab/mac/dns-setup.sh):
 #   argocd.192.168.0.23.nip.io  plain http, from any device on the home Wi-Fi
 #                                (the user's decision, 2026-10-16: no TLS, no CA)
+#   argocd.lab.internal         plain http, same as above, no IP in the name
 #   argocd.127.0.0.1.nip.io      the SSH tunnel (homelab/mac/kube-tunnel.sh era);
 #                                https at the browser via nginx's default cert
 #
@@ -23,6 +24,16 @@ spec:
   ingressClassName: nginx
   rules:
     - host: argocd.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  name: http
+    - host: argocd.lab.internal
       http:
         paths:
           - path: /

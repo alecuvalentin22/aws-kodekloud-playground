@@ -1,0 +1,153 @@
+---
+# Authoritative DNS for lab.internal, in WSL: *.lab.internal and lab.internal -> the PC's LAN
+# address, so a Mac needs only /etc/resolver/internal (homelab/mac/dns-setup.sh) to open
+# http://argocd.lab.internal. CoreDNS has no forward/cache plugin configured: other zones
+# are REFUSED, never resolved. Enabled by homelab_dns; run alone with `--tags dns`.
+# The port is homelab_dns_port (5300), not 53: see the note in defaults/main.yml.
+
+- name: The DNS server's LAN address is known
+  ansible.builtin.assert:
+    that:
+      - homelab_dns_lan_ip is match('^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$')
+      - homelab_dns_port | int > 0
+      - homelab_dns_lan_cidr is match('^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/[0-9]+$')
+    fail_msg: "Need an IPv4 address and CIDR (got '{{ homelab_dns_lan_ip }}' / '{{ homelab_dns_lan_cidr }}'): set homelab_dns_lan_ip / homelab_dns_lan_cidr."
+    quiet: true
+
+# Another listener on the very address (or the wildcard) would make CoreDNS fail to bind.
+- name: Nothing else in WSL may hold {{ homelab_dns_lan_ip }}:{{ homelab_dns_port }}
+  ansible.builtin.shell: >-
+    set -o pipefail &&
+    ss -H -lunpt "sport = :{{ homelab_dns_port }}" | grep -v '"coredns"'
+    | awk -v bind='{{ homelab_dns_lan_ip }}'
+    '$5 ~ /^(\*|0\.0\.0\.0|\[::\]):/ || index($5, bind ":") == 1' || true
+  args:
+    executable: /bin/bash
+  register: homelab_dns_busy
+  changed_when: false
+
+- name: Refuse to start on top of another listener
+  ansible.builtin.assert:
+    that: homelab_dns_busy.stdout | trim == ''
+    fail_msg: "Something other than coredns already listens on port {{ homelab_dns_port }} of {{ homelab_dns_lan_ip }} (or on the wildcard): {{ homelab_dns_busy.stdout }}"
+    quiet: true
+
+- name: coredns system user
+  ansible.builtin.user:
+    name: coredns
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: CoreDNS binary present?
+  ansible.builtin.stat:
+    path: "/usr/local/bin/coredns-{{ homelab_dns_version }}"
+  register: homelab_dns_bin
+
+- name: CoreDNS release tarball (sha256 pinned)
+  ansible.builtin.get_url:
+    url: "https://github.com/coredns/coredns/releases/download/v{{ homelab_dns_version }}/coredns_{{ homelab_dns_version }}_linux_{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}.tgz"
+    dest: "/var/cache/coredns_{{ homelab_dns_version }}.tgz"
+    checksum: "sha256:{{ homelab_dns_sha256 }}"
+    mode: "0644"
+  when: not homelab_dns_bin.stat.exists
+
+- name: Unpack CoreDNS
+  ansible.builtin.unarchive:
+    src: "/var/cache/coredns_{{ homelab_dns_version }}.tgz"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts: ["--transform=s/^coredns$/coredns-{{ homelab_dns_version }}/"]
+    owner: root
+    group: root
+    mode: "0755"
+  when: not homelab_dns_bin.stat.exists
+  notify: Restart coredns
+
+- name: coredns -> the pinned version
+  ansible.builtin.file:
+    src: "/usr/local/bin/coredns-{{ homelab_dns_version }}"
+    dest: /usr/local/bin/coredns
+    state: link
+  notify: Restart coredns
+
+- name: /etc/coredns
+  ansible.builtin.file:
+    path: /etc/coredns
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Corefile
+  ansible.builtin.template:
+    src: Corefile.j2
+    dest: /etc/coredns/Corefile
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart coredns
+
+- name: Zone {{ homelab_dns_domain }}
+  ansible.builtin.template:
+    src: lab.internal.db.j2
+    dest: "/etc/coredns/{{ homelab_dns_domain }}.db"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart coredns
+
+# The capability is kept (harmless above 1024, needed if the port ever goes back to 53). Restart=always because the bind
+# address is the mirrored LAN interface, which can come up after systemd starts units
+# (HAProxy gets round that with `transparent`; CoreDNS cannot, so it retries).
+- name: coredns.service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/coredns.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=CoreDNS: authoritative for {{ homelab_dns_domain }} only (managed by Ansible)
+      After=network-online.target
+      Wants=network-online.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      User=coredns
+      ExecStart=/usr/local/bin/coredns -conf /etc/coredns/Corefile
+      Restart=always
+      RestartSec=3
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+      NoNewPrivileges=true
+      ProtectSystem=strict
+      ProtectHome=true
+      PrivateTmp=true
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart coredns
+
+- name: coredns running now and at boot
+  ansible.builtin.systemd_service:
+    name: coredns
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# Flush the restart now, so the checks below see the new config.
+- name: Apply config
+  ansible.builtin.meta: flush_handlers
+
+- name: Answers on UDP and TCP {{ homelab_dns_port }} at {{ homelab_dns_lan_ip }}
+  ansible.builtin.shell: |
+    set -o pipefail
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      ss -H -lun "src {{ homelab_dns_lan_ip }}:{{ homelab_dns_port }}" | grep -q . && ss -H -ltn "src {{ homelab_dns_lan_ip }}:{{ homelab_dns_port }}" | grep -q . && exit 0
+      sleep 1
+    done
+    exit 1
+  args:
+    executable: /bin/bash
+  changed_when: false

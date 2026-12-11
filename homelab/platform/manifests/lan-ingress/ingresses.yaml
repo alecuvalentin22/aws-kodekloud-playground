@@ -1,4 +1,8 @@
 # The tools on the home Wi-Fi, plain http: http://<tool>.192.168.0.23.nip.io
+# and, for Macs that ran homelab/mac/dns-setup.sh, http://<tool>.lab.internal (the lab's own
+# DNS, CoreDNS in WSL: roles/homelab --tags dns). Both names go to the same backend; the
+# .lab.internal rule is the second host of each Ingress and contains no IP, so readdress.sh
+# has nothing to rewrite for it.
 #
 # The user's decision (2026-10-16): reachable from the whole 192.168.0.0/24,
 # no TLS, no local CA to trust, one shared admin login (set by
@@ -7,7 +11,7 @@
 #
 # These are SEPARATE Ingress objects, not extra hosts in each chart's values, so
 # the LAN exposure is one file to read, one Argo CD app to delete, and the LAN IP
-# appears in exactly two places: here and homelab/argocd/ingress.yaml (Argo CD's
+# appears in exactly two places (the nip.io host): here and homelab/argocd/ingress.yaml (Argo CD's
 # own Ingress is applied outside Argo CD). For another home-lab PC, change the IP
 # in both.
 #
@@ -28,6 +32,13 @@ spec:
             pathType: Prefix
             backend:
               service: {name: kube-prometheus-stack-grafana, port: {number: 80}}
+    - host: grafana.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: kube-prometheus-stack-grafana, port: {number: 80}}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -38,6 +49,13 @@ spec:
   ingressClassName: nginx
   rules:
     - host: jenkins.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: jenkins, port: {number: 8080}}
+    - host: jenkins.lab.internal
       http:
         paths:
           - path: /
@@ -64,6 +82,13 @@ spec:
             pathType: Prefix
             backend:
               service: {name: artifactory, port: {number: 8082}}
+    - host: artifactory.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: artifactory, port: {number: 8082}}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -74,6 +99,13 @@ spec:
   ingressClassName: nginx
   rules:
     - host: backstage.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: backstage, port: {number: 7007}}
+    - host: backstage.lab.internal
       http:
         paths:
           - path: /
@@ -99,6 +131,13 @@ spec:
   ingressClassName: nginx
   rules:
     - host: registry.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: registry-ui, port: {number: 80}}
+    - host: registry.lab.internal
       http:
         paths:
           - path: /

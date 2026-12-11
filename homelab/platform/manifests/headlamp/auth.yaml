@@ -127,3 +127,10 @@ spec:
             pathType: Exact
             backend:
               service: {name: headlamp-auth, port: {number: 8080}}
+    - host: headlamp.lab.internal
+      http:
+        paths:
+          - path: /_auth/login
+            pathType: Exact
+            backend:
+              service: {name: headlamp-auth, port: {number: 8080}}

@@ -114,6 +114,35 @@ homelab_lan_tcp_forwards:
   - {name: demo_api, port: 30095, bind: "{{ homelab_lan_ingress_lan_address }}", backends: [127.0.0.1], backend_port: 30095}
   - {name: gitea,    port: 30300, bind: "{{ homelab_lan_ingress_lan_address }}", backends: [127.0.0.1], backend_port: 30300}
 
+# --- LAN DNS: a tiny authoritative CoreDNS for lab.internal (tasks/dns.yml, --tags dns) ---
+# Answers ONLY the zone `lab.internal`: *.lab.internal and lab.internal -> the PC's LAN
+# address. No forwarder, no cache: anything else gets REFUSED, so it is not an open
+# resolver. The router's DNS is deliberately NOT changed (the lab sleeps at night; a
+# router-wide resolver that sleeps takes the house's internet with it). Each Mac points
+# only the `internal` suffix here: homelab/mac/dns-setup.sh (/etc/resolver/internal).
+# Off by default like the forwarder: homelab/mac/lan-dns.sh switches it on (and opens
+# the Windows firewall for UDP+TCP on that port, scoped to the LAN: homelab/windows/lan-dns.ps1).
+homelab_dns: false
+homelab_dns_domain: lab.internal
+# NOT 53. In WSL mirrored mode Windows never hands inbound traffic for port 53 to the
+# distro (verified on homelab-1: the packet is dropped at Windows' transport layer even
+# with Defender and Hyper-V allow rules, while the same rules deliver 5300 at once;
+# WSL's own DNS tunnel owns :53 there). macOS resolvers take a port, so each Mac's
+# /etc/resolver/internal says `port 5300`. Keep in step with homelab/lan.env.
+homelab_dns_port: 5300
+# CoreDNS 1.15.0, published 2026-10-21 (https://github.com/coredns/coredns/releases).
+# The sha256 is the release asset's digest, checked at download.
+homelab_dns_version: "1.15.0"
+homelab_dns_sha256: 2495c5b8f3fab6d0a336c397f1227b75406d86e6ec7125744a29df9e936ab8cd
+# What the names resolve to, and the only address CoreDNS binds (53 is already taken in
+# WSL on 127.0.0.53, 127.0.0.54, the WSL tunnel's 10.255.255.254 and Incus' 10.77.0.1,
+# so a wildcard bind would clash). Mirrored mode: the PC's own LAN address.
+# homelab/mac/lan-dns.sh passes both from homelab/lan.env.
+homelab_dns_lan_ip: "{{ homelab_lan_ingress_lan_address }}"
+# Who CoreDNS answers at all (the acl plugin, on top of the firewall); loopback is always allowed.
+homelab_dns_lan_cidr: "{{ ansible_default_ipv4.network }}/{{ ansible_default_ipv4.prefix }}"
+homelab_dns_ttl: 60
+
 # Extra SANs for the RKE2 API certificate, written into the generated inventory
 # (homelab/generated/k8s.ini) so every rke2-cluster.yml run keeps them. Set per
 # PC in homelab/inventory.ini, e.g. homelab_rke2_extra_sans='["192.168.0.23"]'.
