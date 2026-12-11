@@ -1,0 +1,46 @@
+---
+# Names under rke2_cluster_lab_dns_domain (lab.internal) resolve through the lab's CoreDNS, on
+# every node: containerd pulls from harbor.lw.lab.internal and the kubelet resolves the host
+# of the image, both through the NODE's resolver (CoreDNS in the cluster is for pods only).
+# A routing-only domain (~lab.internal): everything else keeps using the node's normal DNS
+# (incus' dnsmasq on 10.77.0.1). systemd-resolved reads the drop-in on restart; RKE2 is not
+# restarted and no running pod is touched. The CoreDNS side (roles/homelab, --tags dns) must
+# allow this node's network (homelab_dns_extra_cidrs). Authoritative only: not a recursive resolver.
+- name: systemd-resolved drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    mode: "0755"
+  when: rke2_cluster_lab_dns_server | length > 0
+
+- name: "{{ rke2_cluster_lab_dns_domain }} goes to the lab's CoreDNS"
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/lab-internal.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/rke2_cluster/tasks/node_dns.yml).
+      # Only {{ rke2_cluster_lab_dns_domain }} is routed to the lab's CoreDNS (~ = routing only).
+      [Resolve]
+      DNS={{ rke2_cluster_lab_dns_server }}
+      Domains=~{{ rke2_cluster_lab_dns_domain }}
+  register: rke2_cluster_lab_dns
+  when: rke2_cluster_lab_dns_server | length > 0
+
+- name: Restart systemd-resolved (only if the drop-in changed)
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  when: rke2_cluster_lab_dns is changed
+
+- name: "{{ rke2_cluster_lab_dns_domain }} resolves on this node"
+  ansible.builtin.command: resolvectl query -4 {{ rke2_cluster_lab_dns_probe }}
+  register: rke2_cluster_lab_dns_check
+  changed_when: false
+  retries: 5
+  delay: 2
+  until: rke2_cluster_lab_dns_check.rc == 0 and rke2_cluster_lab_dns_expect in rke2_cluster_lab_dns_check.stdout
+  # Only the playbook that exists for this fails on it; a fresh install may precede the lab's CoreDNS.
+  failed_when: >-
+    rke2_cluster_step == 'node_dns' and
+    (rke2_cluster_lab_dns_check.rc != 0 or rke2_cluster_lab_dns_expect not in rke2_cluster_lab_dns_check.stdout)
+  when: rke2_cluster_lab_dns_server | length > 0

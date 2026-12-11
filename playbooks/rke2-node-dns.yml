@@ -1,0 +1,16 @@
+---
+# Make *.lab.internal resolve on every RKE2 node (systemd-resolved drop-in routing
+# ~lab.internal to the lab's CoreDNS, roles/rke2_cluster/tasks/node_dns.yml). No RKE2 restart,
+# no pod disturbed; a re-run is changed=0. Needed so containerd can pull from
+# harbor.lw.lab.internal. The CoreDNS must allow the nodes' network first:
+#
+#   ansible-playbook -i homelab/inventory.ini playbooks/homelab.yml --tags dns \
+#     -e homelab_dns=true -e homelab_dns_lan_ip=<lan ip> -e homelab_dns_lan_cidr=<lan cidr>  # or homelab/mac/lan-dns.sh
+#   ansible-playbook -i homelab/generated/k8s.ini playbooks/rke2-node-dns.yml
+#
+# On a NEW cluster you do not need this: playbooks/rke2-cluster.yml does it on install.
+- name: lab.internal on every node
+  hosts: rke2
+  become: true
+  vars: {rke2_cluster_step: node_dns}
+  roles: [rke2_cluster]

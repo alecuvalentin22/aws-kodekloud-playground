@@ -17,6 +17,9 @@
   ansible.builtin.include_tasks: ca_trust.yml
   when: rke2_cluster_lab_ca_src | length > 0
 
+- name: lab.internal resolves on this node (containerd pulls from harbor.lw.lab.internal)
+  ansible.builtin.include_tasks: node_dns.yml
+
 - name: registries.yaml (containerd mirrors for plain-http registries)
   ansible.builtin.template:
     src: registries.yaml.j2

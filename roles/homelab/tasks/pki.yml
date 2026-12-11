@@ -2,7 +2,7 @@
 # The lab's own root CA ("Larchwood Lab Root CA"), generated ON THE BOX and never in git.
 #
 #   /etc/homelab/pki/ca.key   root-only (0600)   the private key; leaves this box only inside the
-#                                                trainee's home folder (homelab/mac/onboard-trainee.sh)
+#                                                age-encrypted trainee bundle (homelab/mac/onboard-trainee.sh)
 #   /etc/homelab/pki/ca.crt   0644               the public certificate
 #
 # Idempotent: nothing is regenerated while ca.key and ca.crt exist (regenerating would break every
@@ -13,6 +13,14 @@
 # ECDSA P-256, 10 years, CA:TRUE pathlen 0 (it signs leaves only), name-constrained to
 # lab.internal and its subdomains (critical): even a stolen key cannot mint a trusted
 # certificate for google.com. nip.io names are NOT covered on purpose.
+
+# onboard-trainee.sh (on the Mac) builds the trainee's bundle on the box and encrypts it to her
+# GitLab SSH public key(s) with age, so the lab CA key never sits on the box or in Git unencrypted.
+- name: age (encrypts the trainee's credential bundle)
+  ansible.builtin.apt:
+    name: age
+    state: present
+    install_recommends: false
 
 - name: PKI directory (root only)
   ansible.builtin.file:

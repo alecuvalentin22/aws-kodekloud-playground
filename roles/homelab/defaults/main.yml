@@ -150,6 +150,11 @@ homelab_dns_sha256: 2495c5b8f3fab6d0a336c397f1227b75406d86e6ec7125744a29df9e936a
 homelab_dns_lan_ip: "{{ homelab_lan_ingress_lan_address }}"
 # Who CoreDNS answers at all (the acl plugin, on top of the firewall); loopback is always allowed.
 homelab_dns_lan_cidr: "{{ ansible_default_ipv4.network }}/{{ ansible_default_ipv4.prefix }}"
+# More networks CoreDNS answers: the Incus bridge the RKE2 nodes live on (10.77.0.0/24, NATed to
+# the LAN, so their queries arrive from 10.77.0.x). The nodes' systemd-resolved routes
+# ~lab.internal here (roles/rke2_cluster/tasks/node_dns.yml); containerd needs it to pull from
+# harbor.lw.lab.internal. Still authoritative-only: everything else is REFUSED.
+homelab_dns_extra_cidrs: ["10.77.0.0/24"]
 homelab_dns_ttl: 60
 
 # Extra SANs for the RKE2 API certificate, written into the generated inventory

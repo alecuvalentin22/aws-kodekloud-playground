@@ -1,5 +1,5 @@
 ---
-# Called with rke2_cluster_step: server | agent | verify | registries | sans (playbooks/rke2-cluster.yml).
+# Called with rke2_cluster_step: server | agent | verify | registries | sans | node_dns (playbooks/rke2-cluster.yml).
 - name: Join token (created on the controller on first use)
   ansible.builtin.set_fact:
     rke2_cluster_token: "{{ lookup('ansible.builtin.password', rke2_cluster_token_file ~ ' chars=ascii_letters,digits length=48') }}"
@@ -44,3 +44,7 @@
 - name: Change the API serving certificate's SANs on a running server
   ansible.builtin.include_tasks: sans.yml
   when: rke2_cluster_step == 'sans'
+
+- name: Make lab.internal resolve on a running node (no RKE2 restart)
+  ansible.builtin.include_tasks: node_dns.yml
+  when: rke2_cluster_step == 'node_dns'

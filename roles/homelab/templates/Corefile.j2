@@ -2,7 +2,7 @@
 {{ homelab_dns_domain }}:{{ homelab_dns_port }} {
     bind {{ homelab_dns_lan_ip }}
     acl {
-        allow net {{ homelab_dns_lan_cidr }} 127.0.0.0/8
+        allow net {{ ([homelab_dns_lan_cidr] + homelab_dns_extra_cidrs) | join(' ') }} 127.0.0.0/8
         block
     }
     file /etc/coredns/{{ homelab_dns_domain }}.db

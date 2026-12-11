@@ -65,3 +65,12 @@ rke2_cluster_sans_absent: []
 # own disk dies with the VM, so roles/homelab copies them off it.
 rke2_cluster_etcd_snapshot_cron: "0 */6 * * *"
 rke2_cluster_etcd_snapshot_retention: 12
+
+# Names under this domain resolve on every node through the lab's CoreDNS (systemd-resolved
+# routing-only drop-in, tasks/node_dns.yml): containerd pulls from harbor.lw.lab.internal.
+# "host:port"; "" = leave the nodes' DNS alone. The CoreDNS in roles/homelab binds the PC's
+# LAN address on 5300 and must allow the nodes' network (homelab_dns_extra_cidrs).
+rke2_cluster_lab_dns_domain: lab.internal
+rke2_cluster_lab_dns_server: "192.168.0.23:5300"
+rke2_cluster_lab_dns_probe: harbor.lw.lab.internal
+rke2_cluster_lab_dns_expect: "192.168.0.23"
