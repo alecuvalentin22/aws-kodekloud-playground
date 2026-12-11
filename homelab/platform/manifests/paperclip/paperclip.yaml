@@ -122,7 +122,9 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 4
           resources:
-            requests: {cpu: 100m, memory: 512Mi}
+            # Measured 2026-12-12: idle ~300m / 530 MiB; during a claude_local run ~1-2 cores and
+            # up to ~1.0 GiB (the run is a child process in this container).
+            requests: {cpu: 200m, memory: 768Mi}
             limits: {memory: 2Gi}
           volumeMounts:
             - {name: data, mountPath: /paperclip}

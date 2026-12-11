@@ -555,6 +555,8 @@ on stdin; delete the tar afterwards. Only then bump the tag. Never delete the na
 (StorageClass reclaim policy is Delete). The company, agents and budgets live in the database
 (not in git); the login for the CEO is in `~/.config/larchwood/paperclip-admin.txt`.
 
+Measured on 2026-12-12: server idle about 300m CPU and 530 MiB, up to roughly 1-2 cores and 1.0 GiB while an agent run is in flight, Postgres about 230 MiB; a Haiku chat reply costs well under a cent and takes about 35-120 s.
+
 Helper agents (Mentor, On-call Lead, PM; created through the Paperclip API, not in git): the PM's routine
 "Context refresh" runs `/opt/paperclip-tools/export-context.py` (a ConfigMap from `manifests/paperclip/context/`)
 and writes the trainee-visible GitLab content (backlog issues, handbook, ai-kit docs, wikis, READMEs, `lab.md`)
