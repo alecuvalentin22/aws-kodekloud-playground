@@ -1,0 +1,17 @@
+# Paperclip (github.com/paperclipai/paperclip, MIT), the virtual team for the
+# Larchwood training program. Plain manifests after the project's own compose
+# file (docker/docker-compose.yml: server + postgres:17-alpine) and
+# docs/deploy/{docker,environment-variables}.md at the pinned release.
+#
+# Prerequisite, BEFORE the first sync (never in git, the repo is public):
+#   homelab/platform/paperclip-setup.sh secrets
+# Without Secret paperclip-secrets the pods wait in CreateContainerConfigError
+# (closed, not open).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: paperclip
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - paperclip.yaml
+  - ingress.yaml

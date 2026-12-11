@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paperclip
+  # owner=ceo: the guardrail policy denies the trainee's identities here
+  # (see manifests/guardrails). Own manifest, like homepage: two Applications must
+  # not own one object. Never delete this namespace by hand: the StorageClass
+  # reclaim policy is Delete, so the PVCs (Paperclip's data) go with it.
+  labels: {owner: ceo}

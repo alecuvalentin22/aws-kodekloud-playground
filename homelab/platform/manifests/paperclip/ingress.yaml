@@ -1,0 +1,33 @@
+# Two ways in, both plain http on the home Wi-Fi (same decision as
+# ../lan-ingress/ingresses.yaml):
+#   http://paperclip.lab.internal           the lab's own DNS (homelab/mac/dns-setup.sh);
+#                                           this is PAPERCLIP_PUBLIC_URL
+#   http://paperclip.192.168.0.23.nip.io    works without the DNS; its host is in
+#                                           PAPERCLIP_ALLOWED_HOSTNAMES (paperclip.yaml)
+# readdress.sh: a new LAN IP needs this host AND the env var edited.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paperclip
+  labels: {app.kubernetes.io/name: paperclip}
+  annotations:
+    # Live run logs and board updates use WebSocket/SSE: do not cut idle streams at 60 s.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: paperclip.lab.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: paperclip, port: {name: http}}
+    - host: paperclip.192.168.0.23.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: paperclip, port: {name: http}}

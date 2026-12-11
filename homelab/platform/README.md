@@ -115,6 +115,7 @@ Docker"); the job description itself is not in the repo.
 | 4 | `72-monitoring` | uptime Probes, Argo CD ServiceMonitors, Grafana dashboards (folder "Home lab") | n/a (kustomize) | Monitoring / observability |
 | 7 | `74-homepage` | start page at `http://192.168.0.23/` | Homepage v2.4.0 (**2026-09-17**) | developer portal / front door |
 | 8 | `80-plane` | **PAUSED 2026-12-11 (chart source swapped for the LimitRange only; PVCs kept)**. Plane CE, the Jira-like tracker for the interview drills ([Tracker (Plane)](#tracker-plane)) | chart plane-ce 1.8.4 (**2026-09-29**), Plane v1.4.2 (**2026-08-23**) | working from tickets (Jira) |
+| 8 | `82-paperclip` | Paperclip (MIT), the pilot virtual team for the Larchwood training program: server + Postgres 17 as plain StatefulSets, namespace `paperclip` (`owner=ceo`), http://paperclip.lab.internal ([Paperclip](#paperclip)) | image 2026.1207.0 (`PAPERCLIP_VERSION`, release 2026-12-08) | AI-assisted team, agent orchestration |
 | 9 | `90-demo-api-helm` | demo-api from its **own** Helm chart (`ci/apps/demo-api/chart/demo-api`, `values-staging.yaml`) into namespace `demo-helm`; Argo renders it (`helm list` is empty). See the chart's README | n/a (chart 0.1.0, image `main-488bac7e-3`) | packaging your own app with Helm, GitOps |
 
 Every chart version is the one in `versions.env`. The two pins that
@@ -527,6 +528,24 @@ without / with a wrong password 401; admin 200 + cookie; with the cookie `/`,
 cookie -> 302. The login is cluster-admin from any device on the Wi-Fi, the same
 reach as Argo CD's admin; for a read-only UI set
 `clusterRoleBinding.clusterRoleName: view` in `values/headlamp.yaml`.
+
+### Paperclip
+
+Paperclip (`apps/82-paperclip.yaml`, `manifests/paperclip/`, wave 8) is the pilot "virtual
+team" for the Larchwood program: four AI agents (Mentor, DevOps Lead, PM, Developer) on the
+`claude_local` adapter. Server and Postgres 17 are plain StatefulSets with their own PVCs
+(no CloudNativePG in the cluster). `authenticated` + `private`, public URL
+`http://paperclip.lab.internal` (also `paperclip.192.168.0.23.nip.io`, listed in
+`PAPERCLIP_ALLOWED_HOSTNAMES`; a new LAN IP needs that value and the Ingress edited).
+The image has the `claude` CLI installed (Dockerfile at the release tag), so no custom image.
+
+Before the first sync: `homelab/platform/paperclip-setup.sh secrets` creates
+`paperclip-secrets` (Postgres password and `BETTER_AUTH_SECRET` random; `ANTHROPIC_API_KEY`
+read from `~/.config/larchwood/anthropic.key`). Nothing secret is in git.
+Upgrade: bump the tag in `manifests/paperclip/paperclip.yaml` and `PAPERCLIP_VERSION`; the server
+applies migrations at start (`PAPERCLIP_MIGRATION_AUTO_APPLY=true`). Never delete the namespace
+(StorageClass reclaim policy is Delete). The company, agents and budgets live in the database
+(not in git); the login for the CEO is in `~/.config/larchwood/paperclip-admin.txt`.
 
 ### Tracker (Plane)
 

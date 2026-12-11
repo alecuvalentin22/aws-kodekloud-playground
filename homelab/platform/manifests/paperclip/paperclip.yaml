@@ -1,0 +1,122 @@
+# Paperclip server. Official image ghcr.io/paperclipai/paperclip (Dockerfile at the
+# release tag: node:24-trixie-slim, claude, codex, opencode and gemini CLIs
+# installed with `npm install --global`, so the claude_local adapter needs no custom image).
+# Tag scheme from scripts/docker-image-metadata.mjs: release v2026.1207.0 is
+# published as :2026.1207.0 (no leading v). PAPERCLIP_VERSION in versions.env.
+#
+# StatefulSet for the same reason as the database: /paperclip (secrets master key,
+# agent workspaces, run logs, uploaded assets) must survive a prune.
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperclip
+  labels: {app.kubernetes.io/name: paperclip}
+spec:
+  selector: {app.kubernetes.io/name: paperclip}
+  ports:
+    - {name: http, port: 3100, targetPort: http}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: paperclip
+  labels: {app.kubernetes.io/name: paperclip}
+spec:
+  serviceName: paperclip
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: paperclip}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: paperclip}
+    spec:
+      enableServiceLinks: false
+      # The project's compose file allows 90 s: the shared 30 s adapter
+      # settlement window plus final cleanup.
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000     # the image's `node` user (USER_UID/USER_GID default 1000)
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Same wait the project's compose file has (depends_on service_healthy).
+        - name: wait-db
+          image: postgres:17.11-alpine
+          imagePullPolicy: IfNotPresent
+          command: [sh, -c, "until pg_isready -h paperclip-db -p 5432 -U paperclip -d paperclip; do sleep 2; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+      containers:
+        - name: paperclip
+          image: ghcr.io/paperclipai/paperclip:2026.1207.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            # Credentials, from Secret paperclip-secrets (paperclip-setup.sh secrets).
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: POSTGRES_PASSWORD}
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: BETTER_AUTH_SECRET}
+            # Read by the claude CLI inside every claude_local run (docs/adapters/claude-local:
+            # "ANTHROPIC_API_KEY ... in adapter or environment env (or host env)").
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: ANTHROPIC_API_KEY}
+            # $(POSTGRES_PASSWORD) is expanded by Kubernetes from the entry above.
+            - name: DATABASE_URL
+              value: "postgres://paperclip:$(POSTGRES_PASSWORD)@paperclip-db:5432/paperclip"
+            # Non-TTY already auto-applies (server/src/index.ts promptApplyMigrations); explicit.
+            - {name: PAPERCLIP_MIGRATION_AUTO_APPLY, value: "true"}
+            - {name: PORT, value: "3100"}
+            - {name: SERVE_UI, value: "true"}
+            - {name: PAPERCLIP_DEPLOYMENT_MODE, value: authenticated}
+            - {name: PAPERCLIP_DEPLOYMENT_EXPOSURE, value: private}
+            - {name: PAPERCLIP_BIND, value: lan}
+            # Primary source of the auth base URL, Better Auth origin, bootstrap invite URL
+            # and hostname allow-list (doc/DOCKER.md).
+            - {name: PAPERCLIP_PUBLIC_URL, value: "http://paperclip.lab.internal"}
+            # Additional host a browser may use (the public URL's host is added automatically;
+            # the Better Auth trusted origins are derived from this list, better-auth.ts).
+            - {name: PAPERCLIP_ALLOWED_HOSTNAMES, value: "paperclip.192.168.0.23.nip.io"}
+            - {name: PAPERCLIP_TELEMETRY_DISABLED, value: "1"}
+            - {name: DO_NOT_TRACK, value: "1"}
+          ports:
+            - {name: http, containerPort: 3100}
+          startupProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /paperclip}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: {storage: 5Gi}
+        volumeMode: Filesystem

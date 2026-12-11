@@ -1,0 +1,32 @@
+# Wave 8, after everything else (nothing in the platform depends on it). Paperclip
+# (github.com/paperclipai/paperclip, MIT), the pilot "virtual team" for the Larchwood
+# training program: http://paperclip.lab.internal (also
+# http://paperclip.192.168.0.23.nip.io). Image 2026.1207.0 (release v2026.1207.0,
+# 2026-12-08), PAPERCLIP_VERSION in versions.env. Plain manifests, no chart:
+# manifests/paperclip/.
+#
+# Prerequisite, from the Mac, BEFORE the first sync (README "Paperclip"):
+#   homelab/platform/paperclip-setup.sh secrets   # Secret paperclip-secrets, random, once
+# Without it the pods wait in CreateContainerConfigError (closed, not open).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paperclip
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "8"
+spec:
+  project: homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: paperclip
+  source:
+    repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
+    targetRevision: feat/playground
+    path: homelab/platform/manifests/paperclip
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - ServerSideApply=true
+      - ServerSideDiff=true
+      - FailOnSharedResource=true
