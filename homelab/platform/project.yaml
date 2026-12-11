@@ -48,6 +48,7 @@ spec:
     - {server: https://kubernetes.default.svc, namespace: homepage}
     - {server: https://kubernetes.default.svc, namespace: headlamp}
     - {server: https://kubernetes.default.svc, namespace: plane}
+    - {server: https://kubernetes.default.svc, namespace: paperclip}
 
   clusterResourceWhitelist:
     - {group: "*", kind: "*"}
