@@ -32,6 +32,18 @@ rke2_cluster_registry_mirrors:
   - host: "{{ rke2_cluster_server_ip }}:30500"
     endpoint: "http://{{ rke2_cluster_server_ip }}:30500"
 
+# The lab's root CA (public certificate, homelab/pki/larchwood-lab-root-ca.crt, generated on the
+# box by roles/homelab --tags pki). Installed on EVERY node in the system trust store and as
+# rke2_cluster_lab_ca_node_path, which registries.yaml names as the CA for the registries in
+# rke2_cluster_registry_tls_hosts (https registries signed by that CA, e.g. the trainee's Harbor
+# at harbor.lw.lab.internal). "" = do none of this. A change to registries.yaml needs an RKE2
+# restart: playbooks/rke2-registries.yml does it one node at a time.
+rke2_cluster_lab_ca_src: "{{ playbook_dir }}/../homelab/pki/larchwood-lab-root-ca.crt"
+rke2_cluster_lab_ca_node_path: /etc/rancher/rke2/larchwood-lab-root-ca.crt
+rke2_cluster_registry_tls_hosts: [harbor.lw.lab.internal]
+# registries.yaml exists when there is a mirror or a TLS host to configure.
+rke2_cluster_registries_enabled: "{{ rke2_cluster_registry_mirrors | length > 0 or (rke2_cluster_lab_ca_src | length > 0 and rke2_cluster_registry_tls_hosts | length > 0) }}"
+
 # Extra names/IPv4 addresses for the API server's serving certificate, appended
 # to tls-san in /etc/rancher/rke2/config.yaml on the servers. EMPTY by default,
 # which renders the file exactly as before (no change, no restart). Set it to

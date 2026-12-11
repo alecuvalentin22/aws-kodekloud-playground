@@ -17,6 +17,10 @@
   notify: restart rke2-agent
 
 # Written before the first start, like the token, so RKE2 already has it.
+- name: Lab root CA on this node (system trust store + the file containerd reads)
+  ansible.builtin.include_tasks: ca_trust.yml
+  when: rke2_cluster_lab_ca_src | length > 0
+
 - name: registries.yaml (containerd mirrors for plain-http registries)
   ansible.builtin.template:
     src: registries.yaml.j2
@@ -24,7 +28,7 @@
     mode: "0600"
   register: rke2_cluster_registries
   notify: restart rke2-agent
-  when: rke2_cluster_registry_mirrors | length > 0
+  when: rke2_cluster_registries_enabled | bool
 
 - name: No registries.yaml when no mirrors are configured
   ansible.builtin.file:
@@ -32,7 +36,7 @@
     state: absent
   register: rke2_cluster_registries_removed
   notify: restart rke2-agent
-  when: rke2_cluster_registry_mirrors | length == 0
+  when: not (rke2_cluster_registries_enabled | bool)
 
 - name: Server reachable from this agent
   ansible.builtin.wait_for:

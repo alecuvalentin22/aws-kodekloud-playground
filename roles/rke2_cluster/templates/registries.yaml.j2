@@ -1,8 +1,18 @@
-# Managed by roles/rke2_cluster (rke2_cluster_registry_mirrors). RKE2 turns this
-# into containerd's registry config on every start; edit the variable, not this.
+# Managed by roles/rke2_cluster (rke2_cluster_registry_mirrors, rke2_cluster_registry_tls_hosts).
+# RKE2 turns this into containerd's registry config on every start; edit the variables, not this.
+{% if rke2_cluster_registry_mirrors | length > 0 %}
 mirrors:
 {% for m in rke2_cluster_registry_mirrors %}
   "{{ m.host }}":
     endpoint:
       - "{{ m.endpoint }}"
 {% endfor %}
+{% endif %}
+{% if rke2_cluster_lab_ca_src | length > 0 and rke2_cluster_registry_tls_hosts | length > 0 %}
+configs:
+{% for h in rke2_cluster_registry_tls_hosts %}
+  "{{ h }}":
+    tls:
+      ca_file: {{ rke2_cluster_lab_ca_node_path }}
+{% endfor %}
+{% endif %}

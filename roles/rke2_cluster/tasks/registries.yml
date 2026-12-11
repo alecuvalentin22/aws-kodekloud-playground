@@ -2,20 +2,24 @@
 # rke2_cluster_step == registries: apply registries.yaml to a RUNNING node and
 # restart it, then wait until the cluster reports it Ready again. The playbook
 # (playbooks/rke2-registries.yml) runs this serial:1, agents before the server.
+- name: Lab root CA on this node (system trust store + the file containerd reads)
+  ansible.builtin.include_tasks: ca_trust.yml
+  when: rke2_cluster_lab_ca_src | length > 0
+
 - name: registries.yaml (containerd mirrors for plain-http registries)
   ansible.builtin.template:
     src: registries.yaml.j2
     dest: /etc/rancher/rke2/registries.yaml
     mode: "0600"
   register: rke2_cluster_registries
-  when: rke2_cluster_registry_mirrors | length > 0
+  when: rke2_cluster_registries_enabled | bool
 
 - name: No registries.yaml when no mirrors are configured
   ansible.builtin.file:
     path: /etc/rancher/rke2/registries.yaml
     state: absent
   register: rke2_cluster_registries_removed
-  when: rke2_cluster_registry_mirrors | length == 0
+  when: not (rke2_cluster_registries_enabled | bool)
 
 - name: Restart RKE2 on this node (only if registries.yaml changed)
   ansible.builtin.systemd:
