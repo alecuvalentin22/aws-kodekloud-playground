@@ -42,6 +42,8 @@ spec:
     # demo-api from its own Helm chart (apps/90-demo-api-helm.yaml).
     - {server: https://kubernetes.default.svc, namespace: demo-helm}
     - {server: https://kubernetes.default.svc, namespace: artifactory}
+    # lw-ci: the ResourceQuota and LimitRange of the trainee's CI namespace (apps/01-guardrails.yaml).
+    - {server: https://kubernetes.default.svc, namespace: lw-ci}
     - {server: https://kubernetes.default.svc, namespace: backstage}
     - {server: https://kubernetes.default.svc, namespace: homepage}
     - {server: https://kubernetes.default.svc, namespace: headlamp}

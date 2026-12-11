@@ -1,0 +1,187 @@
+# lw-guardrails: what the trainee's identities may NOT change. Kubernetes 1.33
+# ValidatingAdmissionPolicy (GA since 1.30), CEL, no webhook, nothing to run.
+#
+# WHO is restricted (matchConditions, evaluated first; a request from anyone else
+# never reaches the rules, so the lab owner's Argo CD, kubelets, controllers, RKE2
+# and `system:admin` are structurally out of scope):
+#   - user `antonia`, group `larchwood-engineers` (her human certificate)
+#   - group `larchwood-bootstrap` (the break-glass certificate)
+#   - any service account in a namespace named lw-* (HER Argo CD, operators, runners)
+#
+# WHAT is refused for them (create, update/patch, delete, and exec/attach/port-forward):
+#   1. any object labelled owner=ceo (the namespaces, PriorityClasses, quota and
+#      limit range of lw-ci, the RBAC and the policies in this directory)
+#   2. any object stamped by the lab owner's Argo CD (annotation
+#      argocd.argoproj.io/installation-id: homelab, set by argocd-cm installationID),
+#      namespaced or not: ClusterRoles, webhooks, CRDs of his charts...
+#   3. any namespaced object outside lw-*: kube-system, argocd, and every namespace
+#      of the lab owner, labelled or not, and any lw-* namespace labelled owner=ceo
+#   4. Namespace objects: only lw-* names may be created, and never one labelled
+#      owner=ceo or owner=infra (lw-ci); existing ones with those labels are frozen
+#   5. whole cluster-scoped kinds she has no business with: nodes, PVs, StorageClasses,
+#      PriorityClasses, IngressClasses, RuntimeClasses and the admission policies
+#   6. any CustomResourceDefinition of group argoproj.io (create, update, delete)
+#
+# NOT covered, on purpose: reads (GET/LIST/WATCH never reach admission; RBAC decides);
+# cluster-scoped objects of the lab owner that are neither labelled nor Argo-stamped
+# (RKE2's own ClusterRoles, ...) - she needs ClusterRoles and CRDs of her own, so
+# those kinds stay open; and THESE POLICY OBJECTS THEMSELVES: Kubernetes exempts
+# ValidatingAdmissionPolicy/Binding from admission policies (verified on 1.33), so rule 5
+# below is dead letter for them and only RBAC protects them. Her human has no such
+# RBAC; her service accounts, cluster-admin, do. Argo CD's selfHeal restores a deleted
+# policy within seconds; tests/guardrails.sh shows the cell as allow.
+#
+# Debugging a refusal: `kubectl get validatingadmissionpolicy lw-guardrails -o yaml`
+# (she may read it). Every denial is also an audit annotation on the API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: lw-guardrails
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE, CONNECT]
+        resources: ["*/*"]   # every resource AND every subresource (pods/exec, ...)
+  matchConditions:
+    - name: restricted-identities
+      expression: >-
+        request.userInfo.username == 'antonia' ||
+        request.userInfo.username.startsWith('system:serviceaccount:lw-') ||
+        (has(request.userInfo.groups) &&
+         request.userInfo.groups.exists(g, g in ['larchwood-engineers', 'larchwood-bootstrap']))
+  variables:
+    - name: objs
+      expression: "[object, oldObject].filter(o, o != null)"
+    - name: ceoLabelled
+      expression: >-
+        variables.objs.exists(o, has(o.metadata) && has(o.metadata.labels) &&
+        'owner' in o.metadata.labels && o.metadata.labels['owner'] == 'ceo')
+    - name: homelabStamped
+      expression: >-
+        variables.objs.exists(o, has(o.metadata) && has(o.metadata.annotations) &&
+        'argocd.argoproj.io/installation-id' in o.metadata.annotations &&
+        o.metadata.annotations['argocd.argoproj.io/installation-id'] == 'homelab')
+    - name: isNamespaceObj
+      expression: request.resource.group == '' && request.resource.resource == 'namespaces'
+    # `request.namespace` and `request.name` are ABSENT (not empty) for cluster-scoped
+    # objects and generateName creates: reading them bare is an error, and an error
+    # under failurePolicy Fail is a denial.
+    - name: ns
+      expression: "has(request.namespace) ? request.namespace : ''"
+    - name: nsName
+      expression: >-
+        has(request.name) && request.name != '' ? request.name :
+        (object != null && has(object.metadata.generateName) ? object.metadata.generateName : '')
+    - name: nsFrozenLabel
+      expression: >-
+        variables.objs.exists(o, has(o.metadata) && has(o.metadata.labels) &&
+        'owner' in o.metadata.labels && o.metadata.labels['owner'] in ['ceo', 'infra'])
+    - name: nsOwnedByCeo
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        'owner' in namespaceObject.metadata.labels &&
+        namespaceObject.metadata.labels['owner'] == 'ceo'
+    - name: nsOwnedByInfra
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        'owner' in namespaceObject.metadata.labels &&
+        namespaceObject.metadata.labels['owner'] == 'infra'
+    - name: protectedKind
+      expression: >-
+        (request.resource.group + '/' + request.resource.resource) in [
+          '/nodes', '/persistentvolumes',
+          'storage.k8s.io/storageclasses',
+          'scheduling.k8s.io/priorityclasses',
+          'networking.k8s.io/ingressclasses',
+          'node.k8s.io/runtimeclasses',
+          'admissionregistration.k8s.io/validatingadmissionpolicies',
+          'admissionregistration.k8s.io/validatingadmissionpolicybindings',
+          'admissionregistration.k8s.io/mutatingadmissionpolicies',
+          'admissionregistration.k8s.io/mutatingadmissionpolicybindings']
+    - name: argoCrd
+      expression: >-
+        request.resource.group == 'apiextensions.k8s.io' &&
+        request.resource.resource == 'customresourcedefinitions' &&
+        variables.objs.exists(o, has(o.spec) && has(o.spec.group) && o.spec.group == 'argoproj.io')
+  validations:
+    - expression: "!variables.ceoLabelled"
+      reason: Forbidden
+      message: "lw-guardrails: this object is labelled owner=ceo. It belongs to the lab owner; the Larchwood identities may not create, change or delete it."
+    - expression: "!variables.homelabStamped"
+      reason: Forbidden
+      message: "lw-guardrails: this object is managed by the lab owner's Argo CD (argocd.argoproj.io/installation-id: homelab). Larchwood identities may not create, change or delete it."
+    - expression: >-
+        variables.ns == '' || variables.isNamespaceObj ||
+        (variables.ns.startsWith('lw-') && !variables.nsOwnedByCeo)
+      reason: Forbidden
+      message: "lw-guardrails: Larchwood identities may only act in lw-* namespaces (never kube-system, argocd or any namespace of the lab owner, whether or not it is labelled owner=ceo)."
+    - expression: >-
+        !variables.isNamespaceObj ||
+        (variables.nsName.startsWith('lw-') && !variables.nsFrozenLabel)
+      reason: Forbidden
+      message: "lw-guardrails: Larchwood identities may only create lw-* namespaces, and may not change or delete namespaces labelled owner=ceo or owner=infra (lw-ci)."
+    - expression: >-
+        !(variables.nsOwnedByInfra && request.resource.group == '' &&
+          request.resource.resource in ['resourcequotas', 'limitranges'])
+      reason: Forbidden
+      message: "lw-guardrails: ResourceQuotas and LimitRanges in an owner=infra namespace (lw-ci) are set by the lab owner, in git."
+    - expression: "!variables.protectedKind"
+      reason: Forbidden
+      message: "lw-guardrails: nodes, PersistentVolumes, StorageClasses, PriorityClasses, IngressClasses, RuntimeClasses and admission policies are the lab owner's."
+    - expression: "!variables.argoCrd"
+      reason: Forbidden
+      message: "lw-guardrails: the argoproj.io CRDs are shared with the lab owner's Argo CD and may not be created, changed or deleted by the Larchwood identities (install her Argo CD with crds.install=false)."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: lw-guardrails
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  policyName: lw-guardrails
+  validationActions: [Deny, Audit]
+---
+# lw-pod-priority: the ceo-platform class (and system-*) must not be usable from lw-*.
+# Unlike lw-guardrails this is NOT keyed on identity, because pods are created by
+# controllers (ReplicaSet, Job, StatefulSet), not by her. It only looks at pods being
+# created in lw-* namespaces, so it cannot touch the lab owner's workloads.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: lw-pod-priority
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE]
+        resources: [pods]
+  matchConditions:
+    - name: lw-namespaces
+      expression: "has(request.namespace) && request.namespace.startsWith('lw-')"
+  validations:
+    - expression: >-
+        !has(object.spec.priorityClassName) ||
+        !(object.spec.priorityClassName == 'ceo-platform' ||
+          object.spec.priorityClassName.startsWith('system-'))
+      reason: Forbidden
+      message: "lw-pod-priority: pods in lw-* namespaces may not use ceo-platform or system-* priority classes. Use lw-platform (or lw-ci in lw-ci)."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: lw-pod-priority
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
+spec:
+  policyName: lw-pod-priority
+  validationActions: [Deny, Audit]

@@ -1,0 +1,109 @@
+# What the trainee's HUMAN identity may do: user `antonia`, group
+# `larchwood-engineers` (client certificate: CN=antonia, O=larchwood-engineers).
+# Read everywhere, exec/port-forward/logs in lw-* only (the policy enforces the "only
+# lw-*"; see policy.yaml). Writes come from HER Argo CD's service accounts, installed
+# once with the break-glass group below. Everything here carries owner=ceo, so the
+# policy refuses her identities any change to it.
+#
+# Bound to the GROUP, not the user: the other agent's certificate decides who is in it.
+#
+# 1. built-in `view`: every namespaced object except Secrets and RBAC. NOTE what that
+#    exposes in the lab owner's namespaces: ConfigMaps, pod specs (plain-text `env`
+#    values!), Ingress hosts, logs (pods/log is part of `view`). Secrets are not.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lw-engineers-view
+  labels: {owner: ceo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: larchwood-engineers}
+---
+# 2. what `view` leaves out and a platform engineer needs to read: cluster-scoped
+#    objects (nodes, CRDs, storage, priority, ingress classes), node/pod metrics,
+#    and the guardrail policy itself (to read why she was refused).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lw-cluster-reader
+  labels: {owner: ceo}
+rules:
+  - apiGroups: [""]
+    resources: [nodes, persistentvolumes, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, csidrivers, csinodes, volumeattachments]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingressclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lw-engineers-cluster-reader
+  labels: {owner: ceo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lw-cluster-reader}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: larchwood-engineers}
+---
+# 3. lw-operator: exec, attach and port-forward into pods. Granted CLUSTER-WIDE (RBAC
+#    cannot say "lw-* namespaces" with a wildcard, and a RoleBinding needs the
+#    namespace to exist first); the policy lw-guardrails then refuses CONNECT on
+#    pods in any namespace that is not lw-* or is labelled owner=ceo.
+#    TRADE-OFF: until the policy is active (or if someone deletes it), this role is
+#    exec into the lab owner's pods. tests/guardrails.sh checks the matrix; run it after
+#    any change to the policy.  `get` is needed too: kubectl >= 1.31 opens exec and
+#    port-forward over WebSocket, which starts as a GET.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lw-operator
+  labels: {owner: ceo}
+rules:
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach, pods/portforward]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lw-engineers-operator
+  labels: {owner: ceo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lw-operator}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: larchwood-engineers}
+---
+# 4. BREAK-GLASS: group `larchwood-bootstrap` = cluster-admin. For ONE thing: her
+#    first install of Argo CD in lw-argocd (CRDs excluded: crds.install=false). The
+#    other agent issues a short-lived certificate in this group; every use goes
+#    in her BOOTSTRAP ledger. The policy still applies to the group (it cannot touch
+#    owner=ceo namespaces, kube-system, argocd, the Argo CRDs, ...), but see the
+#    two holes in README "Guardrails" (both measured, tests/guardrails.sh): (a) cluster-admin
+#    may impersonate, so `--as=system:admin --as-group=system:masters` sidesteps every
+#    rule that keys on identity; (b) Kubernetes exempts ValidatingAdmissionPolicy and
+#    Binding objects from admission policies, so a cluster-admin (the group, or her Argo
+#    CD's service account once she binds it) can delete lw-guardrails; Argo CD's selfHeal
+#    restores it on the next reconcile. The policy is an accident guard, not a wall against
+#    a cluster-admin: keep this binding unused except for the one ledgered bootstrap, and
+#    hand out the certificate only for that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lw-bootstrap-break-glass
+  labels: {owner: ceo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: larchwood-bootstrap}

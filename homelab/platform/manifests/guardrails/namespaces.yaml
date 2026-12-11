@@ -1,0 +1,121 @@
+# owner=ceo on every namespace the lab owner runs, declared here instead of by a
+# one-time `kubectl label`. Each document carries ONLY the label (plus two Argo
+# annotations): applied server-side, so the namespace's other fields and their
+# managers (RKE2, Argo's CreateNamespace, kubectl) are untouched, and a namespace
+# that does not exist yet is created empty and labelled.
+#
+# `Prune=false,Delete=false`: a Namespace deletes everything inside it. Removing a
+# line from this file, or deleting the Application, must never delete one; the
+# annotation lands on the live object at the first sync, so it protects the later
+# prune too. (To retire a namespace, delete it by hand on purpose.)
+#
+# NOT listed, because their own manifests carry the label (two Applications must
+# not own one object, FailOnSharedResource): homepage (manifests/homepage/namespace.yaml)
+# and demo-ci (manifests/jenkins/rbac.yaml). `artifactory` is left alone: its
+# Application is being removed and the leftover namespace is covered by the policy's
+# "only lw-* namespaces" rule anyway.
+#
+# NEW namespace of the lab owner? Add it here (or give its Application
+# `managedNamespaceMetadata.labels: {owner: ceo}` with CreateNamespace=true). The
+# guardrail policy denies the trainee's identities in every namespace that is not
+# lw-*, labelled or not, so a forgotten label is not an open door; the label is
+# the explicit, greppable statement of ownership.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-public
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-node-lease
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: default
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: local-path-storage
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: registry
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: backstage
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: plane
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-helm
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+# Harbor (replaces Artifactory) is the lab owner's and does not exist yet: created
+# empty and labelled now, so it is protected from its first second.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: harbor
+  labels: {owner: ceo}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}

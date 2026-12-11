@@ -1,0 +1,48 @@
+# Namespace lw-ci: where the trainee's CI runner (and only that) goes. owner=infra:
+# it is hers to deploy into, not hers to resize, so the quota and the LimitRange
+# carry owner=ceo (the policy refuses her identities any change to them, and to
+# the namespace object itself). Her runner pods should set priorityClassName: lw-ci.
+#
+# The numbers are the whole budget for CI on a cluster whose nodes have 12 GiB each
+# and were at 30-40 % requests before Harbor: 4 CPU / 8 GiB at most, requests =
+# limits so a runner cannot over-commit by requesting little and bursting. Raise it
+# here, in git, not by hand.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lw-ci
+  labels: {owner: infra}
+  annotations: {argocd.argoproj.io/sync-options: "Prune=false,Delete=false"}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: lw-ci
+  namespace: lw-ci
+  labels: {owner: ceo}
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "4"
+    limits.memory: 8Gi
+    pods: "20"
+    persistentvolumeclaims: "4"
+    requests.storage: 20Gi
+---
+# Defaults for containers that name no resources (the quota above rejects pods
+# without limits otherwise) and a ceiling per container.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: lw-ci
+  namespace: lw-ci
+  labels: {owner: ceo}
+spec:
+  limits:
+    - type: Container
+      default: {cpu: 500m, memory: 512Mi}
+      defaultRequest: {cpu: 100m, memory: 128Mi}
+      max: {cpu: "2", memory: 4Gi}
+    - type: PersistentVolumeClaim
+      max: {storage: 10Gi}

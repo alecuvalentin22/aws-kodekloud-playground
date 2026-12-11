@@ -1,0 +1,39 @@
+# Wave -1, before everything: the guardrails around the trainee's platform (Larchwood,
+# namespaces lw-*), so they exist before anything of hers does.
+#
+#   manifests/guardrails/namespaces.yaml     owner=ceo on every namespace of the lab owner
+#   manifests/guardrails/priorityclasses.yaml ceo-platform / lw-platform / lw-ci
+#   manifests/guardrails/lw-ci.yaml          namespace lw-ci + ResourceQuota + LimitRange
+#   manifests/guardrails/rbac.yaml           what her certificate may do; the break-glass group
+#   manifests/guardrails/policy.yaml         ValidatingAdmissionPolicy lw-guardrails, lw-pod-priority
+#
+# Needs project homelab to allow namespace lw-ci (project.yaml, applied by hand BEFORE
+# the push that adds this file; otherwise the quota fails to sync until it is).
+# The policy only ever matches her identities (see policy.yaml): this Application's own
+# service account (argocd) and every controller are out of its reach.
+# Undo: delete this file. The namespaces keep their label and never get deleted (Prune=false,
+# Delete=false); the policy and RBAC go away, so her certificate is then read-only plus exec.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guardrails
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  source:
+    repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
+    targetRevision: feat/playground
+    path: homelab/platform/manifests/guardrails
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - ServerSideApply=true
+      - ServerSideDiff=true
+      - FailOnSharedResource=true

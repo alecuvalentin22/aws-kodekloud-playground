@@ -1,0 +1,46 @@
+# Who gets evicted first when the three 12 GiB nodes run out of room.
+#
+# Every workload the lab owner runs today has NO priorityClassName, i.e. priority 0.
+# So the trainee's classes sit BELOW 0: her pods can never preempt his, whatever
+# she sets, and under node pressure hers are evicted first. (A positive
+# "middle" value would let her pods push his out, which is the one thing these
+# classes exist to prevent.) ceo-platform is for his critical pods and is above
+# everything: adopt it per workload through the chart's priorityClassName value
+# (Argo CD's install.yaml has none; patch it in a kustomize overlay).
+#
+#   ceo-platform  1000000  high    the lab owner's platform (opt in per workload)
+#   (no class)          0  default every existing workload of the lab owner
+#   lw-platform      -100  middle  her platform: Argo CD, operators, Harbor, ...
+#   lw-ci          -1000   low     her CI runners (namespace lw-ci); never preempts
+#
+# A second policy (guardrails/policy.yaml, lw-pod-priority) refuses ceo-platform
+# and system-* classes on pods in lw-* namespaces. Her pods that name no class get
+# priority 0, equal to his: they cannot preempt his either.
+# Label owner=ceo: the policy refuses her identities any change to these.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: ceo-platform
+  labels: {owner: ceo}
+value: 1000000
+globalDefault: false
+description: "Lab owner's critical platform pods. Not for lw-* namespaces."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: lw-platform
+  labels: {owner: ceo}
+value: -100
+globalDefault: false
+description: "Larchwood platform pods (lw-* namespaces). Below the lab owner's default of 0, so it never preempts his pods."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: lw-ci
+  labels: {owner: ceo}
+value: -1000
+preemptionPolicy: Never
+globalDefault: false
+description: "Larchwood CI runners (namespace lw-ci). Lowest, and never preempts anything."

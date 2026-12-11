@@ -13,6 +13,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: demo-ci
+  # owner=ceo: see manifests/guardrails (the other namespaces are labelled there).
+  labels: {owner: ceo}
 ---
 apiVersion: v1
 kind: ServiceAccount

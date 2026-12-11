@@ -7,7 +7,7 @@ Applications for the **RKE2 cluster on the Incus VMs** (`rke2-s1` 10.77.0.31,
 
 > **Status: deployed and running on the RKE2 cluster since 2026-10-16** (all nine
 > Applications Synced + Healthy). **Changes of 2026-12-11 (Day 0, make room for Harbor):
-> Artifactory is removed, Plane and Backstage are paused (scaled to zero, data kept).
+> Artifactory is removed; Plane, Backstage and Jenkins are paused, data kept; guardrails for the trainee's platform; lab.internal in pods.
 > See [Day 0 changes](#day-0-changes-2026-12-11).** The sections below that describe
 > Artifactory, or how Plane/Backstage behave while running, are the record of
 > 2026-10-16/17 and are kept as such. What was checked, and what was not, is in
@@ -39,6 +39,51 @@ alone use ~4.4 GiB) for Harbor and the new work.
 Do **not** `kubectl delete ns plane`: the StorageClass reclaim policy is `Delete`, so the
 data goes with the PVCs.
 
+## Guardrails for the Larchwood platform (Day 0 part 2)
+
+A trainee (kube user `antonia`, group `larchwood-engineers`) runs her own platform on this
+cluster in namespaces `lw-*`: her own Argo CD in `lw-argocd` (`crds.install=false`, own
+`installationID`), operators, Harbor-like tools, a CI runner in `lw-ci`. The lab owner's
+apps must survive her mistakes. Everything is in
+[`manifests/guardrails/`](manifests/guardrails) (Application `01-guardrails`, wave -1).
+
+| File | What |
+|---|---|
+| `namespaces.yaml` | `owner=ceo` on every namespace of the lab owner, by server-side apply (only the label, `Prune=false,Delete=false`). `homepage` and `demo-ci` get it in their own manifests; `harbor` is created empty now. A NEW lab namespace: add it there |
+| `priorityclasses.yaml` | `ceo-platform` 1000000 (opt in per workload), `lw-platform` -100, `lw-ci` -1000 + `preemptionPolicy: Never`. Existing workloads have no class = 0, so hers sit **below** them and can never preempt them. Nothing of the lab owner's was changed (a class on Prometheus/Argo CD means a restart); adopt `ceo-platform` per chart value when wanted |
+| `lw-ci.yaml` | namespace `lw-ci` (`owner=infra`), ResourceQuota 4 CPU / 8 GiB (requests = limits), 20 pods, LimitRange defaults. Her runner goes here with `priorityClassName: lw-ci` |
+| `rbac.yaml` | her certificate: built-in `view` (no Secrets), `lw-cluster-reader` (nodes, CRDs, storage, the policy), `lw-operator` (exec/attach/port-forward). Break-glass: group `larchwood-bootstrap` = `cluster-admin` for her one-time Argo CD install |
+| `policy.yaml` | the ValidatingAdmissionPolicy `lw-guardrails` (+ `lw-pod-priority`) |
+
+**Policy.** Only requests from `antonia`, the groups `larchwood-engineers` / `larchwood-bootstrap`
+and service accounts of namespaces `lw-*` are ever evaluated; the lab owner's Argo CD, the
+controllers, kubelets and `system:admin` never reach a rule. For those identities it refuses
+create/update/delete (and exec/attach/port-forward) on: anything labelled `owner=ceo`; anything
+stamped `argocd.argoproj.io/installation-id: homelab` (all Argo-managed objects, after the
+`installationID` step); every namespaced object outside `lw-*` (kube-system, argocd, all the lab
+owner's namespaces) and in any `lw-*` namespace labelled `owner=ceo`; Namespace objects other than
+new `lw-*` ones; quota/limit ranges of `lw-ci`; nodes, PVs, StorageClasses, PriorityClasses,
+IngressClasses, RuntimeClasses and the admission policies; and any `argoproj.io` CRD.
+`lw-pod-priority` (not identity-keyed, `lw-*` pods only) refuses `ceo-platform` and `system-*`.
+The matrix, run on a throwaway kind 1.33 cluster before it ever touched this one:
+[`tests/guardrails.sh`](tests/guardrails.sh) (safe on the live cluster: dry-run only).
+
+**Trade-offs and holes.**
+- exec/port-forward are granted by RBAC cluster-wide and narrowed to `lw-*` by the policy only.
+  If the policy is missing, `lw-operator` is exec into the lab owner's pods. `view` also shows her
+  pod `env` values in plain text, ConfigMaps and logs of every namespace.
+- Admission policies cannot guard their own objects (measured): a cluster-admin, i.e. the break-glass
+  group or her Argo CD's service account once bound to cluster-admin, can delete `lw-guardrails`;
+  selfHeal restores it. A cluster-admin can also impersonate `system:admin`, which no identity
+  rule sees. This is an accident guard. RBAC cannot express "admin except these", so the break-glass
+  certificate must stay short-lived and ledgered.
+- kube-system is closed to her: operators that elect leaders there (cert-manager's default) must
+  be pointed at their own namespace. Her Helm release must not be called `argocd` (it would
+  collide with ClusterRoles `argocd-*`; the policy would refuse the update, not adopt them).
+- Cluster-scoped objects of the lab owner that are neither labelled nor Argo-stamped (RKE2's own
+  ClusterRoles) are protected by RBAC only: she needs ClusterRoles of her own, so the kind stays open.
+- A pod of hers without `priorityClassName` has priority 0, equal to his; she must set `lw-platform`.
+
 ## What is deployed
 
 The "JD line" column uses the wording of the README's requirements table and
@@ -48,6 +93,7 @@ Docker"); the job description itself is not in the repo.
 | Wave | App (file) | What it is | Pin | JD line it serves |
 |---|---|---|---|---|
 | - | Argo CD (installed by hand from the official manifest, see [`../argocd/README.md`](../argocd/README.md); not managed by this tree) | the GitOps controller | app v3.6.6 (`ARGOCD_VERSION`), `installationID: homelab` | GitOps / declarative delivery |
+| -1 | `01-guardrails` | owner=ceo labels, PriorityClasses, namespace `lw-ci` + quota, RBAC and the admission policy for the trainee ([Guardrails](#guardrails-for-the-larchwood-platform-day-0-part-2)) | n/a (plain manifests, K8s 1.33 ValidatingAdmissionPolicy) | least privilege / multi-tenancy |
 | 0 | `00-local-path-storage` | default, node-local StorageClass (RKE2 has none) | **v0.0.37, released 2026-08-05** | Kubernetes storage / stateful workloads |
 | 2 | `20-kube-prometheus-stack` | Prometheus + Alertmanager + Grafana | chart 88.6.2 (`KPS_VERSION`) | Monitoring / observability |
 | 3 | `30-registry` | plain `registry:3` for CI images | **registry 3.1.1, pushed 2026-09-21** | Docker image build + push |
