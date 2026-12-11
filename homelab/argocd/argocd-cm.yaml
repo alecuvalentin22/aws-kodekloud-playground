@@ -17,6 +17,19 @@ metadata:
     app.kubernetes.io/name: argocd-cm
     app.kubernetes.io/part-of: argocd
 data:
+  # Two Argo CD instances will share this cluster (this one in ns argocd, and the
+  # trainee's own in lw-argocd). The installation ID makes this instance stamp
+  # `argocd.argoproj.io/installation-id: homelab` on everything it manages, and
+  # IGNORE anything carrying another ID or none: her instance can then never adopt,
+  # diff or prune what ours deployed, and the guardrail policy
+  # (manifests/guardrails) uses the stamp to protect those objects. Changing it
+  # makes every Application show OutOfSync until the next sync re-stamps its
+  # resources (metadata only, no restarts). Apply it AFTER the Argo CD upgrade is
+  # verified, never in the same breath: homelab/argocd/README.md.
+  installationID: homelab
+  # Stated, not left to the v3 default (annotation): the tracking-id annotation
+  # is what the installation ID travels with. Do not use `label`.
+  application.resourceTrackingMethod: annotation
   # A local account for the start page's Argo CD widget: API key only (no UI
   # login), read-only via argocd-rbac-cm.yaml. Its token lives in the Secret
   # homepage/homepage-widgets (HOMEPAGE_VAR_ARGOCD_KEY), never in git.

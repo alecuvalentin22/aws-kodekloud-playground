@@ -1,6 +1,6 @@
 # Argo CD on the home-lab RKE2 cluster
 
-Version: **v3.5.2**, pinned as `ARGOCD_VERSION` in [`versions.env`](../../versions.env).
+Version: **v3.6.6** (upgraded from v3.5.2, see [Upgrade 3.5 to 3.6](#upgrade-35-to-36)), pinned as `ARGOCD_VERSION` in [`versions.env`](../../versions.env).
 Installed from the official manifest for exactly that tag, with server-side
 apply (Argo CD's CRDs are too large for client-side apply's annotation).
 
@@ -16,8 +16,49 @@ kubectl apply -n argocd --server-side --force-conflicts \
 kubectl -n argocd rollout status deploy,sts --timeout=300s
 kubectl apply --server-side --field-manager=homelab-argocd -k homelab/argocd   # ingress + argocd-cm health check
 
-kubectl -n argocd get deploy argocd-server -o jsonpath='{..image}'   # quay.io/argoproj/argocd:v3.5.2
+kubectl -n argocd get deploy argocd-server -o jsonpath='{..image}'   # quay.io/argoproj/argocd:v3.6.6
 ```
+
+## Upgrade 3.5 to 3.6
+
+Order matters: first the version, then (separately) the config that changes how
+resources are owned. Needs `KUBECONFIG=homelab/generated/rke2-lan.kubeconfig`, and
+the new commits pushed (the apps sync from `origin/feat/playground`).
+
+```bash
+. <(grep '^ARGOCD_VERSION=' versions.env | sed 's/ *#.*//')          # v3.6.6
+# 1. the version: server-side, CRDs included (they grew; client-side apply cannot)
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/install.yaml
+kubectl -n argocd rollout status deploy,sts --timeout=300s
+kubectl -n argocd get deploy,sts -o jsonpath='{..image}' | tr ' ' '\n' | sort -u   # argocd:v3.6.6, dex v2.46.0, redis 8.10.1
+kubectl -n argocd get applications          # all 15 Synced/Healthy before going on
+# 2. our config (argocd-cm: installationID + tracking method, health Lua, ingress, rbac)
+kubectl apply --server-side --field-manager=homelab-argocd -k homelab/argocd
+kubectl -n argocd rollout restart deploy/argocd-server sts/argocd-application-controller
+kubectl -n argocd get applications -w       # OutOfSync for a minute while it re-stamps, then Synced
+```
+
+What 3.6 changes that touches this lab (from the 3.5 to 3.6 upgrade notes and a diff of
+the two `install.yaml` files):
+
+- **No breaking change for this setup.** The breaking items are OpenTelemetry (we run
+  none), `argocd app diff --local` default include paths (CLI only), and
+  `resource.selectors` (we set none).
+- Server-Side Apply now implies Server-Side Diff (we already set `ServerSideDiff=true`
+  on every Application): no change, but diffs are dry-run applies and run through
+  admission, so a rejecting webhook or policy shows as a diff error.
+- `install.yaml` differences: the application-controller gets a headless Service,
+  its ClusterRole gains `update` on `*/finalizers`, Dex v2.45.1 to v2.46.0, Redis
+  8.2.3 to 8.10.1 (cache only, nothing persistent), bitbucket SSH host keys.
+- New in this commit: `installationID: homelab` and `application.resourceTrackingMethod:
+  annotation` (already the live method) in `argocd-cm.yaml`. Needed because a second Argo
+  CD (`lw-argocd`) will share the cluster and its CRDs. Every resource this instance
+  manages gets `argocd.argoproj.io/installation-id: homelab`; resources without it are
+  ignored by this instance, hence the one-time OutOfSync wave in step 2.
+- Rollback of step 1: apply the old manifest the same way (`ARGOCD_VERSION=v3.5.2`);
+  untested here: CRDs are normally only extended, so 3.5 should run on the 3.6 CRDs, but
+  after the apps have re-stamped (step 2) a rollback is a cluster-state question too.
 
 ## Application health check (what makes sync waves gate)
 

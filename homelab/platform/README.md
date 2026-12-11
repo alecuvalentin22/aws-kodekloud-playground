@@ -46,7 +46,7 @@ Docker"); the job description itself is not in the repo.
 
 | Wave | App (file) | What it is | Pin | JD line it serves |
 |---|---|---|---|---|
-| - | Argo CD (installed by hand from the official manifest, see [`../argocd/README.md`](../argocd/README.md); not managed by this tree) | the GitOps controller | app v3.5.2 (`ARGOCD_VERSION`) | GitOps / declarative delivery |
+| - | Argo CD (installed by hand from the official manifest, see [`../argocd/README.md`](../argocd/README.md); not managed by this tree) | the GitOps controller | app v3.6.6 (`ARGOCD_VERSION`), `installationID: homelab` | GitOps / declarative delivery |
 | 0 | `00-local-path-storage` | default, node-local StorageClass (RKE2 has none) | **v0.0.37, released 2026-08-05** | Kubernetes storage / stateful workloads |
 | 2 | `20-kube-prometheus-stack` | Prometheus + Alertmanager + Grafana | chart 88.6.2 (`KPS_VERSION`) | Monitoring / observability |
 | 3 | `30-registry` | plain `registry:3` for CI images | **registry 3.1.1, pushed 2026-09-21** | Docker image build + push |
