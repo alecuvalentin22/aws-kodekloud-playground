@@ -543,7 +543,15 @@ Before the first sync: `homelab/platform/paperclip-setup.sh secrets` creates
 `paperclip-secrets` (Postgres password and `BETTER_AUTH_SECRET` random; `ANTHROPIC_API_KEY`
 read from `~/.config/larchwood/anthropic.key`). Nothing secret is in git.
 Upgrade: bump the tag in `manifests/paperclip/paperclip.yaml` and `PAPERCLIP_VERSION`; the server
-applies migrations at start (`PAPERCLIP_MIGRATION_AUTO_APPLY=true`). Never delete the namespace
+applies migrations at start (`PAPERCLIP_MIGRATION_AUTO_APPLY=true`).
+**Upgrades need the image preloaded on the nodes first:** the image is about 5 GB compressed and
+containerd on the RKE2 VMs gets "connection reset by peer" from ghcr.io after roughly 80 s on a big layer
+(a plain `curl` of the same layer from the WSL host or the Mac succeeds), so the kubelet never finishes
+the pull. Until pulls work through the home connection: on the WSL box `docker pull --platform
+linux/amd64 ghcr.io/paperclipai/paperclip:<tag>`, `docker save` it to a tar, then on each of
+`rke2-s1`, `rke2-a1`, `rke2-a2` `incus exec <node> -- /var/lib/rancher/rke2/bin/ctr --address
+/run/k3s/containerd/containerd.sock -n k8s.io images import --platform linux/amd64 -` with the tar
+on stdin; delete the tar afterwards. Only then bump the tag. Never delete the namespace
 (StorageClass reclaim policy is Delete). The company, agents and budgets live in the database
 (not in git); the login for the CEO is in `~/.config/larchwood/paperclip-admin.txt`.
 
