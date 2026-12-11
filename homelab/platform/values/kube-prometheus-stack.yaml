@@ -106,9 +106,19 @@ grafana:
       # The Wi-Fi name is primary (manifests/lan-ingress). Through the old
       # tunnel name, login redirects now land on this URL instead.
       root_url: http://grafana.192.168.0.23.nip.io
+  # Raised 2026-12-11: at 50m/384Mi the dashboards timed out (SQLite "database is
+  # locked", API handler timeouts) and the liveness probe restarted the pod.
   resources:
-    requests: {cpu: 50m, memory: 192Mi}
-    limits: {memory: 384Mi}
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+  livenessProbe:
+    httpGet: {path: /api/health, port: 3000}
+    initialDelaySeconds: 60
+    timeoutSeconds: 10
+    failureThreshold: 6
+  readinessProbe:
+    httpGet: {path: /api/health, port: 3000}
+    timeoutSeconds: 5
   sidecar:
     resources:
       requests: {cpu: 10m, memory: 64Mi}
