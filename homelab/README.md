@@ -471,6 +471,7 @@ timer run after the wake.
 | `homelab_power_sleep_at`, `homelab_power_wake_at` | `01:00:00`, `07:30:00` | `""` removes that timer |
 | `homelab_power_timezone` | `Europe/Bucharest` | |
 | `homelab_power_idle_hours` | `3` | `0` disables idle sleep (the timer is stopped) |
+| `homelab_idle_sleep_enabled` | `false` (Larchwood program) | master switch: false = idle timer off, 01:00 sleep / 07:30 wake stay. See "Larchwood infrastructure" |
 | `homelab_power_idle_from`, `homelab_power_idle_until` | `8`, `1` | hours in which idle sleep may fire |
 | `homelab_power_idle_grace_hours` | `2` | no idle sleep this long after a wake |
 | `homelab_power_stop_timeout`, `homelab_power_wake_timeout` | `120`, `600` | seconds |
@@ -479,6 +480,27 @@ timer run after the wake.
 Logs: `journalctl -t homelab-power` (also the output of each timer unit). To keep the lab up
 tonight without changing the role: `ssh homelab-1-wsl 'sudo systemctl stop homelab-sleep.timer homelab-idle.timer'`
 (the role's next `--tags power` run starts them again, as does a restart of WSL).
+
+## Larchwood infrastructure (the trainee's program, from 2026-12-11)
+
+The trainee runs her own platform on the cluster (`lw-*` namespaces, kube user `antonia`, group
+`larchwood-engineers`). The lab provides only infrastructure; this is the contract:
+
+| What | Where / how |
+|---|---|
+| Names | `*.lw.lab.internal` (the lab's CoreDNS answers `*.lab.internal`, so it covers them; Macs need `dns-setup.sh`) |
+| HTTPS | HAProxy on :443 reads the SNI and passes `*.lw.lab.internal` through (no decryption) to **NodePort 30443 on every node**: her gateway must listen there and terminate TLS. Everything else on :443 is unchanged (ingress-nginx). The backend (`sni_larchwood`, stats page `127.0.0.1:8404`) is DOWN until something listens. Route list: `homelab_lan_sni_routes` (`--tags lan_ingress -e homelab_lan_ingress=true`) |
+| Lab root CA | "Larchwood Lab Root CA", ECDSA P-256, 10 years, name-constrained to `lab.internal`. **Key and cert live on the box only**: `/etc/homelab/pki/` (root only). Public cert: [`pki/larchwood-lab-root-ca.crt`](pki/larchwood-lab-root-ca.crt) (tracked, public). Created by `--tags pki` (never regenerates an existing CA) |
+| Node trust | the cert is in every node's system store and in `/etc/rancher/rke2/registries.yaml` as `configs."harbor.lw.lab.internal".tls.ca_file` (`roles/rke2_cluster`, applied with `playbooks/rke2-registries.yml`: rolling, agents first, one node at a time, waits Ready). **Nodes cannot resolve `harbor.lw.lab.internal` yet** (their DNS is the Incus bridge): when Harbor exists, add the name for the nodes (e.g. `/etc/hosts` on each, or dnsmasq `server=/lab.internal/...`) |
+| Her access | `homelab/mac/onboard-trainee.sh <gitlab-username> [--bootstrap] [--dry-run] [--renew]`: WSL account `antonia` (no sudo), her GitLab keys authorized the same way as in "Another computer's SSH key" (drills-only on Windows), and in `/home/antonia/larchwood/` (700/600): `kubeconfig` (30 days, CSR API, client CA), `kubeconfig-bootstrap` (24 h, group `larchwood-bootstrap`, only with `--bootstrap`), `lab-root-ca.crt/.key` (for her cert-manager issuer), `README.txt` |
+| What the groups may do | RBAC in the cluster (`homelab/platform`), not in these scripts |
+| Idle sleep | **off for the program** (`homelab_idle_sleep_enabled: false`): the lab does not sleep under her in the day; 01:00 sleep and 07:30 wake stay. Back on: set it `true` in `roles/homelab/defaults/main.yml` (or `-e homelab_idle_sleep_enabled=true`) and run `ansible-playbook -i homelab/inventory.ini playbooks/homelab.yml --tags idle_sleep`. That tag touches only the idle timer and `/etc/homelab-power.conf`, so it is safe during a `lab-stop` hold (unlike `--tags power`) |
+
+**Caveat (WSL):** a Linux account in WSL is not a wall against Windows. WSL interop lets any WSL user run
+`cmd.exe` / `powershell.exe` as the Windows owner, and `/mnt/c` is the owner's C: drive. `antonia` has no
+sudo, but treat her as trusted with the PC. Hardening (decide first): `[interop] enabled=false` and
+`appendWindowsPath=false` in `/etc/wsl.conf` + `wsl --shutdown`, or `echo -1 | sudo tee
+/proc/sys/fs/binfmt_misc/WSLInterop` until the next restart. Nothing in the lab's own scripts inside WSL uses interop; backups use `/mnt/c`.
 
 ## Backups
 

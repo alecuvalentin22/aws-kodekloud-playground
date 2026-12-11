@@ -62,6 +62,7 @@ Only the **home Wi-Fi** (192.168.0.0/24) can reach it. Plain HTTP, on the owner'
 | Local DNS (`*.lab.internal`) | `homelab/mac/lan-dns.sh` (lab side: `--tags dns`), `sudo homelab/mac/dns-setup.sh` (each Mac). README "Local DNS" |
 | Change box config (tools, timers, HAProxy...) | Ansible from the Mac, **only the tag you need**: `ansible-playbook -i homelab/inventory.ini playbooks/homelab.yml --tags <tag>` (e.g. `power`, `awscli`, `lan_ingress`, `backups`). See [`README.md`](README.md) |
 | Let someone else in | `mac/authorize-key.sh their_key.pub [--full\|--remove]`; they run `mac/join.sh` |
+| Larchwood trainee (Day 0, 2026-12) | `mac/onboard-trainee.sh <gitlab-username> [--bootstrap\|--renew\|--dry-run]`. Contract: `*.lw.lab.internal` -> HAProxy SNI passthrough -> NodePort 30443 on every node; lab root CA key only on the box (`/etc/homelab/pki`, root), public cert `homelab/pki/larchwood-lab-root-ca.crt`; idle sleep is OFF (`homelab_idle_sleep_enabled: false`; back on: set true + `--tags idle_sleep`). README "Larchwood infrastructure" |
 | AWS drills from the box | owner: `mac/send-aws.sh [--creds-only]`; or `playground/setup/aws-creds.sh` on the box (keys pasted, never `~/.aws`) |
 | Backups | etcd snapshots every 6 h, copied to WSL and `C:\homelab-backups\etcd`; `mac/backup-status.sh` |
 | Board (Plane tracker) | `playground/tracker/sync.sh --dry-run`, then `sync.sh` (idempotent: re-run = 0 created, 0 updated) |

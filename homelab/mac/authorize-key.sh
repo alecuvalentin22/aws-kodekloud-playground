@@ -24,10 +24,15 @@
 #
 # HOMELAB_SSH       Windows ssh alias        (default: homelab-1)
 # HOMELAB_SSH_WSL   WSL ssh alias            (default: homelab-1-wsl)
+# HOMELAB_WSL_USER  WSL account the key opens (default: lab, the owner's). Another name
+#                   (homelab/mac/onboard-trainee.sh uses `antonia`) must already exist
+#                   there; its ~/.ssh/authorized_keys is written through sudo.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WIN="${HOMELAB_SSH:-homelab-1}"
 WSL="${HOMELAB_SSH_WSL:-homelab-1-wsl}"
+WSLUSER="${HOMELAB_WSL_USER:-lab}"
+[[ $WSLUSER =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || { echo "bad HOMELAB_WSL_USER: $WSLUSER" >&2; exit 2; }
 PUB=${1:?usage: authorize-key.sh <key.pub> [--full|--remove]}
 MODE=${2:-drills}
 case $MODE in drills|--full|--remove) ;; *) sed -n '2,6p' "${BASH_SOURCE[0]}" >&2; exit 2 ;; esac
@@ -55,9 +60,9 @@ B64=$(printf '%s' "$WINLINE" | base64 | tr -d '\n')
 # Administrators only, which sshd insists on) is kept.
 ssh -n -o BatchMode=yes "$WIN" "\$f='C:\\ProgramData\\ssh\\administrators_authorized_keys'; \$keep=@(Get-Content \$f | Where-Object { \$_ -notmatch [regex]::Escape('$BLOB') }); \$new='$B64'; if (\$new) { \$keep += [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String(\$new)) }; Set-Content -Path \$f -Value \$keep -Encoding ascii; 'windows: ' + @(Get-Content \$f).Count + ' key line(s)'"
 
-# WSL: same for lab's authorized_keys.
+# WSL: same for the account's authorized_keys (lab: its own file; another account: via sudo).
 ADD=yes; [[ $MODE == --remove ]] && ADD=no
-ssh -n -o BatchMode=yes "$WSL" "f=~/.ssh/authorized_keys; grep -vF '$BLOB' \"\$f\" > \"\$f.tmp\" || true; [ $ADD = no ] || echo '$TYPE $BLOB' >> \"\$f.tmp\"; chmod 600 \"\$f.tmp\"; mv \"\$f.tmp\" \"\$f\"; echo \"wsl: \$(wc -l < \"\$f\") key line(s)\""
+ssh -n -o BatchMode=yes "$WSL" "set -e; U='$WSLUSER'; H=\$(getent passwd \"\$U\" | cut -d: -f6); [ -n \"\$H\" ] || { echo \"WSL user \$U does not exist\" >&2; exit 1; }; S=; [ \"\$U\" = \"\$(id -un)\" ] || S=\"sudo -n -u \$U\"; \$S mkdir -p \"\$H/.ssh\"; \$S chmod 700 \"\$H/.ssh\"; f=\"\$H/.ssh/authorized_keys\"; \$S touch \"\$f\"; { \$S grep -vF '$BLOB' \"\$f\" || true; [ $ADD = no ] || echo '$TYPE $BLOB'; } | \$S tee \"\$f.tmp\" >/dev/null; \$S chmod 600 \"\$f.tmp\"; \$S mv \"\$f.tmp\" \"\$f\"; echo \"wsl (\$U): \$(\$S wc -l < \"\$f\") key line(s)\""
 
 if [[ $MODE == --remove ]]; then echo "removed from both."; exit 0; fi
 
@@ -79,7 +84,7 @@ Host homelab-1
 Host homelab-1-wsl
   HostName 127.0.0.1
   Port 2222
-  User lab
+  User $WSLUSER
   ProxyJump homelab-1
   HostKeyAlias homelab-1-wsl
   IdentityFile ~/.ssh/id_ed25519
