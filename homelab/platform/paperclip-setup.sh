@@ -3,6 +3,8 @@
 #
 #   homelab/platform/paperclip-setup.sh secrets   create Secret paperclip-secrets in ns paperclip
 #                                                 (only if absent; never rotates anything)
+#   homelab/platform/paperclip-setup.sh agents-token   create Secret agents-view-token (read-only `view` token of
+#                                                 ServiceAccount agents-view; the controller fills it in)
 #   homelab/platform/paperclip-setup.sh check     read-only: Secret keys present? pods ready?
 #
 # Secret keys (the repo is PUBLIC: values never appear in a file, argv or output):
@@ -35,6 +37,19 @@ case "${1:-check}" in
       --from-file=BETTER_AUTH_SECRET="$tmp/BETTER_AUTH_SECRET" \
       --from-file=ANTHROPIC_API_KEY="$tmp/ANTHROPIC_API_KEY" >/dev/null
     echo "created paperclip-secrets (3 keys)"
+    ;;
+  agents-token)
+    kubectl -n "$NS" get sa agents-view >/dev/null || { echo "ServiceAccount agents-view missing: let Argo sync app paperclip first" >&2; exit 1; }
+    if kubectl -n "$NS" get secret agents-view-token >/dev/null 2>&1; then echo "agents-view-token exists: left alone"; exit 0; fi
+    kubectl -n "$NS" apply -f - >/dev/null <<'YAML'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agents-view-token
+  annotations: {kubernetes.io/service-account.name: agents-view}
+type: kubernetes.io/service-account-token
+YAML
+    echo "created agents-view-token (the controller fills in the token)"
     ;;
   check)
     # key NAMES only, never the values

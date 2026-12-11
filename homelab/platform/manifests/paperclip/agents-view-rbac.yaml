@@ -1,0 +1,31 @@
+# Read-only cluster access for the Paperclip helper agents (Mentor, On-call Lead, PM):
+# they look at the trainee's namespaces, events and logs and advise; she acts.
+# ClusterRole `view` (built in) reads most namespaced objects and pod logs, and does NOT
+# read Secrets, nor RBAC objects, and has no write verbs.
+#
+# The token is NOT here: homelab/platform/paperclip-setup.sh agents-token creates the
+# long-lived token Secret `agents-view-token` (type service-account-token, filled in by the
+# controller) and prints nothing; the value is then stored as a Paperclip company secret
+# (k8s-view-token) and bound to the agents' env. The image has no kubectl: the agents use
+# curl + jq against https://kubernetes.default.svc with the cluster CA that every pod
+# has at /var/run/secrets/kubernetes.io/serviceaccount/ca.crt.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agents-view
+  labels: {app.kubernetes.io/name: paperclip}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: paperclip-agents-view
+  labels: {app.kubernetes.io/name: paperclip, owner: ceo}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: agents-view
+    namespace: paperclip
