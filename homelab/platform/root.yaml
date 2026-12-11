@@ -12,7 +12,7 @@
 #   2  kube-prometheus-stack (Prometheus, Grafana, Alertmanager, CRDs)
 #   3  CI tools: registry, Jenkins (+ agent RBAC), Backstage RBAC; blackbox-exporter
 #   4  Backstage; monitoring (uptime Probes, Argo CD ServiceMonitors, Grafana dashboards)
-#   5  Artifactory OSS (last of the tools: the slowest, likeliest to fail; must not block the portal)
+#   5  (was Artifactory OSS; removed 2026-12-11, Harbor replaces it)
 #   6  lan-ingress (the Wi-Fi names)
 #   7  homepage (the start page)
 #   8  plane (the interview tracker, playground/tracker/)

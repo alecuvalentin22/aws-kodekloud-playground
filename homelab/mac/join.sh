@@ -109,7 +109,7 @@ cat <<EOF
   Everything else:       http://home.$LAB_IP.nip.io      (the start page: every tool, one click)
   Short names (optional, sudo once, only changes names ending in .internal; the Wi-Fi's own DNS is untouched):
                          sudo mkdir -p /etc/resolver && printf 'nameserver $LAB_IP\nport 5300\n' | sudo tee /etc/resolver/internal
-                         then:  http://argocd.lab.internal  grafana.  jenkins.  artifactory.  backstage.  home.   (the repo's
+                         then:  http://argocd.lab.internal  grafana.  jenkins.  backstage.  home.   (the repo's
                          homelab/mac/dns-setup.sh does the same, and --remove undoes it; asleep at night = names stop resolving)
   The guide:             https://github.com/alecuvalentin22/aws-kodekloud-playground/blob/feat/playground/playground/GUIDE.md
 

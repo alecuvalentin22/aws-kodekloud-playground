@@ -10,7 +10,7 @@ image:
 config:
   modules:
     # "Is anything answering?": 2xx/3xx and the login walls (401/403) are up --
-    # Jenkins, Artifactory and the Kubernetes API answer anonymous requests
+    # Jenkins and the Kubernetes API answer anonymous requests
     # that way -- 404 and 5xx are not.
     http_up:
       prober: http

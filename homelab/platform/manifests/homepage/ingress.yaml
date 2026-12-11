@@ -8,7 +8,7 @@
 # The host-less rule does NOT swallow the tools: ingress-nginx builds one nginx
 # server block per named host and puts the host-less rule in the default server
 # (`_`), which only gets requests whose Host matches no server block. So
-# argocd./grafana./jenkins./artifactory./backstage.192.168.0.23.nip.io keep
+# argocd./grafana./jenkins./backstage.192.168.0.23.nip.io keep
 # going to their apps (checked with curl, README "Start page and dashboards").
 # Homepage's own HOMEPAGE_ALLOWED_HOSTS decides which of those Host values it
 # answers; any other gets a 400 from Homepage, not a tool's page.

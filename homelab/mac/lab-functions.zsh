@@ -35,7 +35,7 @@ lab-start() {
     sudo systemctl enable $_lab_units >/dev/null 2>&1
     sudo systemctl start homelab-wake.timer homelab-sleep.timer homelab-idle.timer
     homelab-power wake" || { print -P "%F{red}lab-start failed (is the PC on and on the home Wi-Fi?)%f"; return 1; }
-  print -P "%F{green}Cluster is up. Web tools need ~15-20 min more (Artifactory last):%f http://home.192.168.0.23.nip.io"
+  print -P "%F{green}Cluster is up. Web tools need ~10-15 min more:%f http://home.192.168.0.23.nip.io"
 }
 
 lab-status() {

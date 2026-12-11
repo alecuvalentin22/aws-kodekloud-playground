@@ -6,7 +6,11 @@ Applications for the **RKE2 cluster on the Incus VMs** (`rke2-s1` 10.77.0.31,
 `rke2-a1` .32, `rke2-a2` .33), reusing the EKS work instead of redoing it.
 
 > **Status: deployed and running on the RKE2 cluster since 2026-10-16** (all nine
-> Applications Synced + Healthy). What was checked, and what was not, is in
+> Applications Synced + Healthy). **Changes of 2026-12-11 (Day 0, make room for Harbor):
+> Artifactory is removed, Plane and Backstage are paused (scaled to zero, data kept).
+> See [Day 0 changes](#day-0-changes-2026-12-11).** The sections below that describe
+> Artifactory, or how Plane/Backstage behave while running, are the record of
+> 2026-10-16/17 and are kept as such. What was checked, and what was not, is in
 > [Verified](#verified-2026-10-16) and [Not verified yet](#not-verified-yet).
 
 ## Layout
@@ -19,6 +23,20 @@ homelab/platform/
   values/                      Helm values, pulled in via Argo multiple sources ($values)
   manifests/                   plain manifests for things with no chart (registry, RBAC)
 ```
+
+## Day 0 changes (2026-12-11)
+
+Made room on three 12 GiB nodes (requests were 30-41 % of RAM, but Artifactory's JVMs
+alone use ~4.4 GiB) for Harbor and the new work.
+
+| Change | How | Undo |
+|---|---|---|
+| **Artifactory removed** | `apps/50-artifactory.yaml` and `values/artifactory.yaml` deleted, its Ingress left `lan-ingress`, its two uptime Probes and its Homepage tile deleted. Done in two pushes: first a commit adding `resources-finalizer.argocd.argoproj.io` to the child (it had none, so deleting the file would have orphaned the running pods), then the deletion. Not undone by design (Harbor replaces it); the playground's Artifactory exercise stays in git but has nothing to talk to. | `git show <removal-sha>^:homelab/platform/apps/50-artifactory.yaml` and the values file; needs the three `artifactory` Secrets (`secrets.sh`) |
+| **Backstage paused** | `values/backstage.yaml`: `backstage.replicas: 0` (the chart renders it as is). No PVC (SQLite in memory), nothing to lose. The Service/Ingress stay, so the URL answers 503. Homepage tile says paused, no status dot. | set `replicas: 1` (or delete the line) |
+| **Plane paused** | The plane-ce 1.8.4 chart **cannot** scale to 0: every Deployment is `replicas: {{ .Values.x.replicas \| default 1 }}` (so `0` renders as 1) and the four StatefulSets (pgdb, redis, rabbitmq, minio) have no replica key. So `apps/80-plane.yaml` points at the LimitRange manifests only (`manifests/plane`); Argo prunes every workload, Service, Job and the Ingress. The four PVCs (data) and the five hand-made Secrets are not Argo-tracked, so they stay; the namespace stays. Resuming re-binds the same PVCs by name. | in `apps/80-plane.yaml` swap the two `sources:` blocks back (the original is kept in the file as a comment), or `git revert` the pause commit. Plane takes ~3-5 min; the migrate/bucket Jobs run again (idempotent) |
+
+Do **not** `kubectl delete ns plane`: the StorageClass reclaim policy is `Delete`, so the
+data goes with the PVCs.
 
 ## What is deployed
 
@@ -35,12 +53,12 @@ Docker"); the job description itself is not in the repo.
 | 3 | `31-jenkins-rbac` | agent ServiceAccount, deploy rights in `demo-ci` only | n/a | least-privilege CI |
 | 3 | `32-jenkins` | Jenkins, JCasC, shared library, `demo-api` multibranch job | chart 5.9.68 (`JENKINS_CHART`) | Jenkins pipelines, reusable pipeline code, branching workflows |
 | 3 | `34-backstage-rbac` | read-only SA for Backstage's Kubernetes tab | n/a | developer portal |
-| 4 | `40-backstage` | Backstage, catalog from this repo | chart 2.10.2 (`BACKSTAGE_CHART`), image 1.55.2 (`BACKSTAGE_IMAGE`) | developer portal / service catalog |
-| 5 | `50-artifactory` | Artifactory OSS | chart 107.161.26 (`ARTIFACTORY_CHART`) | Artifact management |
+| 4 | `40-backstage` | **PAUSED 2026-12-11 (`backstage.replicas: 0`)**. Backstage, catalog from this repo | chart 2.10.2 (`BACKSTAGE_CHART`), image 1.55.2 (`BACKSTAGE_IMAGE`) | developer portal / service catalog |
+| 5 | ~~`50-artifactory`~~ | **removed 2026-12-11, Harbor replaces it** (file and `values/artifactory.yaml` are in git history, last in the parent of the removal commit) | was chart 107.161.26 | Artifact management |
 | 3 | `70-blackbox-exporter` | prober for the uptime dashboards | chart 11.19.1 (**2026-09-24**), image v0.28.0 (**2025-12-06**) | Monitoring / observability |
 | 4 | `72-monitoring` | uptime Probes, Argo CD ServiceMonitors, Grafana dashboards (folder "Home lab") | n/a (kustomize) | Monitoring / observability |
 | 7 | `74-homepage` | start page at `http://192.168.0.23/` | Homepage v2.4.0 (**2026-09-17**) | developer portal / front door |
-| 8 | `80-plane` | Plane CE, the Jira-like tracker for the interview drills ([Tracker (Plane)](#tracker-plane)) | chart plane-ce 1.8.4 (**2026-09-29**), Plane v1.4.2 (**2026-08-23**) | working from tickets (Jira) |
+| 8 | `80-plane` | **PAUSED 2026-12-11 (chart source swapped for the LimitRange only; PVCs kept)**. Plane CE, the Jira-like tracker for the interview drills ([Tracker (Plane)](#tracker-plane)) | chart plane-ce 1.8.4 (**2026-09-29**), Plane v1.4.2 (**2026-08-23**) | working from tickets (Jira) |
 | 9 | `90-demo-api-helm` | demo-api from its **own** Helm chart (`ci/apps/demo-api/chart/demo-api`, `values-staging.yaml`) into namespace `demo-helm`; Argo renders it (`helm list` is empty). See the chart's README | n/a (chart 0.1.0, image `main-488bac7e-3`) | packaging your own app with Helm, GitOps |
 
 Every chart version is the one in `versions.env`. The two pins that
@@ -63,7 +81,7 @@ nothing. It lives in [`../argocd/argocd-cm.yaml`](../argocd/argocd-cm.yaml); aft
 was applied the root app went Degraded while Artifactory was, and Healthy when it was:
 
 ```
-0 storage -> 2 observability -> 3 CI tools -> 4 portal -> 5 Artifactory
+0 storage -> 2 observability -> 3 CI tools -> 4 portal -> 5 Artifactory (gone since 2026-12-11)
 ```
 
 Everything with a PVC needs wave 0. Wave 2 goes before 3 so the CRDs exist
@@ -80,7 +98,8 @@ NodePort, not through the Ingress.)
 ### Decisions worth knowing
 
 **Registry for Jenkins images: a plain in-cluster `registry:3`, not Artifactory.**
-Artifactory OSS has no Docker/OCI repository type (that is JFrog Container
+(Artifactory was removed on 2026-12-11; Harbor replaces it. The reasoning below is the
+2026-10 record.) Artifactory OSS has no Docker/OCI repository type (that is JFrog Container
 Registry or Artifactory Pro). So `PLATFORM_REGISTRY=10.77.0.31:30500` and
 `PLATFORM_REGISTRY_INSECURE=true` are set as Jenkins global env vars in JCasC
 (`values/jenkins.yaml`). `ci/shared-library/vars/standardPipeline.groovy` already
@@ -96,11 +115,11 @@ certificate. The browser warns once per host, then treats the page as a secure
 context (which Backstage needs). That is the "self-signed cert" of wave 1; no
 extra pods.
 
-**Artifactory runs as the chart wants, not as the EKS Deployment did.** From
+**(Removed 2026-12-11) Artifactory ran as the chart wants, not as the EKS Deployment did.** From
 7.161.x the chart refuses `splitServicesToContainers: false`, so it is a
 7-container StatefulSet + 2 small Deployments (frontend, jfbus) + PostgreSQL,
 not one container on Derby. See the long comments in `values/artifactory.yaml`
-for the memory reasoning. OSS limits, tried on 2026-10-16 (see Verified): generic and
+(in git history) for the memory reasoning. OSS limits, tried on 2026-10-16 (see Verified): generic and
 Maven (a Maven remote cached `junit-4.13.2.pom` from Maven Central) work. The UI endpoint
 will *create* PyPI, npm and Docker repository entries, but the PyPI index route
 (`/artifactory/api/pypi/<repo>/simple/`) answers 404 and `pip download` finds no versions,
@@ -140,6 +159,15 @@ reserves nothing, so this is also the ceiling the kernel will OOM against).
 | Artifactory OSS (artifactory-0 2916, frontend 196, jfbus 431, PostgreSQL 159) | 3707 Mi | 4672 Mi | 9472 Mi | 10 + 4 Gi |
 | demo-api x2 (the deployed sample app) | 152 Mi | 128 Mi | 512 Mi | - |
 | **Total** | **9350 Mi (9.1 GiB)** | 11142 Mi | 17408 Mi (+ unlimited Argo CD) | 40 Gi |
+
+**Day 0 (2026-12-11) delta**, `kubectl describe nodes` / `kubectl top` before the change
+(raw output in the Day 0 notes, not in git): requests 12534 Mi memory / 6245 m CPU
+across the three nodes (30 / 41 / 33 % of each node's memory), usage 5704 / 5230 / 4133 Mi.
+Removing Artifactory (requests 4672 Mi / 2075 m, usage 4406 Mi), pausing Plane (11 pods:
+1216 Mi / 225 m requested, 1333 Mi used) and pausing Backstage (512 Mi / 100 m requested,
+198 Mi used) frees about **6.4 GiB of requests and ~5.8 GiB of real memory** (the rows above
+for Artifactory and Backstage, and Plane, no longer apply); requests drop to about
+6.1 GiB of 35 GiB. PVC use drops by 14 Gi once the Artifactory PVCs are deleted by hand.
 
 Nodes at the same moment (`kubectl top nodes`, working set, includes page cache the
 pod numbers leave out): rke2-s1 3408 Mi (28%), rke2-a1 3944 Mi (33%), rke2-a2 5351 Mi
@@ -293,7 +321,8 @@ clipboard) are in [`../argocd/README.md`](../argocd/README.md).
 Namespaces first, because the Secrets must exist before the charts start:
 
 ```bash
-kubectl create ns jenkins; kubectl create ns observability; kubectl create ns artifactory
+kubectl create ns jenkins; kubectl create ns observability
+# (+ `kubectl create ns artifactory` and its 3 Secrets, below, until 2026-12-11; not needed any more)
 
 kubectl -n jenkins create secret generic jenkins-admin \
   --from-literal=jenkins-admin-user=admin \
@@ -353,7 +382,7 @@ The repository is public, so Argo CD reads it anonymously over HTTPS; no
 repository credentials are configured. Argo reads `feat/playground` from
 GitHub, so changes must be **pushed** to take effect.
 
-Expect the first full sync to take 15-25 minutes, most of it Artifactory and
+Expect the first full sync to take 15-25 minutes (2026-10: most of it Artifactory, since removed) and
 the Jenkins plugin download.
 
 ## Reaching it: from any device on the home Wi-Fi
@@ -370,11 +399,11 @@ Verified 2026-10-16 from the Mac over the Wi-Fi, real nip.io DNS, real logins:
 | Argo CD | http://argocd.192.168.0.23.nip.io | 200 | `POST /api/v1/session` 200; cookie without `Secure` |
 | Grafana | http://grafana.192.168.0.23.nip.io | 200 | `/api/user` 200 |
 | Jenkins | http://jenkins.192.168.0.23.nip.io | 200 | `/whoAmI` 200 (wrong password: 401) |
-| Artifactory | http://artifactory.192.168.0.23.nip.io | 200 | `/api/repositories` 200 |
-| Backstage | http://backstage.192.168.0.23.nip.io | 200 | guest (read-only) |
+| ~~Artifactory~~ | removed 2026-12-11 (Harbor replaces it) | - | - |
+| Backstage (**paused**, 503) | http://backstage.192.168.0.23.nip.io | 200 | guest (read-only) |
 | Registry UI | http://registry.192.168.0.23.nip.io | 200 | admin / shared password (basic auth; no credentials: 401) |
 | Headlamp (Kubernetes UI) | http://headlamp.192.168.0.23.nip.io | 200 | admin / shared password once, then a cookie (cluster-admin; see [Headlamp](#headlamp)) |
-| Tracker (Plane) | http://tracker.192.168.0.23.nip.io | 200 | `admin@homelab.local` / shared password (`POST /auth/sign-in/` 302 to `/`, then `/api/users/me/` 200; wrong password 302 to `?error_code=5065`); API key: `/api/v1/users/me/` 200, none 401 |
+| Tracker (Plane, **paused**, 404) | http://tracker.192.168.0.23.nip.io | 200 | `admin@homelab.local` / shared password (`POST /auth/sign-in/` 302 to `/`, then `/api/users/me/` 200; wrong password 302 to `?error_code=5065`); API key: `/api/v1/users/me/` 200, none 401 |
 | Homepage (start page) | http://192.168.0.23/ and http://home.192.168.0.23.nip.io | 200 | none (see [Start page and dashboards](#start-page-and-dashboards)) |
 | Kubernetes API | https://192.168.0.23:6443 | — | `homelab/generated/rke2-lan.kubeconfig` (`homelab/mac/lan-kube-api.sh`) |
 

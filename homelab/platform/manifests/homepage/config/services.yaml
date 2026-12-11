@@ -59,13 +59,6 @@
         siteMonitor: http://jenkins.jenkins.svc.cluster.local:8080/login
         namespace: jenkins
         podSelector: app.kubernetes.io/component=jenkins-controller
-    - Artifactory:
-        icon: artifactory.png
-        href: http://artifactory.192.168.0.23.nip.io
-        description: "Artifact repositories (OSS: generic, Maven)"
-        siteMonitor: http://artifactory.artifactory.svc.cluster.local:8082/artifactory/api/system/ping
-        namespace: artifactory
-        podSelector: app=artifactory,component=artifactory
     - Registry:
         icon: docker.png
         href: http://registry.192.168.0.23.nip.io

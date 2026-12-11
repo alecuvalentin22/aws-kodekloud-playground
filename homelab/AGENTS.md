@@ -20,7 +20,7 @@ ssh homelab-1-wsl homelab-power status      # same, from anywhere with the SSH c
 
 - `HELD: ...` means the owner stopped it **until further notice** (`lab-stop`). **Do not
   start it without asking the owner.** To start: `lab-start` (cluster ~3 min, web tools
-  ~15-20 min, Artifactory last).
+  ~10-15 min).
 - `asleep` without HELD means the night/idle timers put it to sleep (sleeps 01:00, wakes
   07:30 Europe/Bucharest, and sleeps after 3 h idle). Wake it: `ssh homelab-1-wsl homelab-power wake`.
 - "Nothing answers" is usually just this. Check it before debugging anything.
@@ -43,7 +43,7 @@ Mac ──ssh──▶ homelab-1      Windows 11 laptop, OpenSSH, admin PowerShe
 |---|---|
 | LAN address | `192.168.0.23` (source of truth: [`lan.env`](lan.env); new router? [`windows/START-HERE.md`](windows/START-HERE.md) "New router?", then `mac/readdress.sh <ip>`) |
 | Start page (every tool) | http://home.192.168.0.23.nip.io |
-| Tools | `http://<tool>.192.168.0.23.nip.io`: argocd, grafana, jenkins, artifactory, backstage, registry, headlamp, tracker. Same names as `http://<tool>.lab.internal` (not tracker) on Macs that ran `sudo homelab/mac/dns-setup.sh`: see README "Local DNS" (CoreDNS on UDP/TCP 5300, not 53). Login `admin` + the shared password (Plane: `admin@homelab.local`) |
+| Tools | `http://<tool>.192.168.0.23.nip.io`: argocd, grafana, jenkins, backstage, registry, headlamp, tracker. **Since 2026-12-11 (Day 0): Artifactory is removed (Harbor replaces it); Backstage and the tracker (Plane) are PAUSED at zero replicas, data kept** (resume: platform/README.md "Day 0 changes"). Same names as `http://<tool>.lab.internal` (not tracker) on Macs that ran `sudo homelab/mac/dns-setup.sh`: see README "Local DNS" (CoreDNS on UDP/TCP 5300, not 53). Login `admin` + the shared password (Plane: `admin@homelab.local`) |
 | Kubernetes API (home-lab RKE2) | `export KUBECONFIG=<repo>/homelab/generated/rke2-lan.kubeconfig` (git-ignored, on the owner's Mac) |
 | Playground (kind) on the box | Jenkins `:30094`, Gitea `:30300`, demo-api `:30095`; logins in `~/.local/state/platform-lab-playground/creds.env` on the box |
 | SSH config | owner: `~/.ssh/config.d/homelab`; others: `mac/join.sh` writes `~/.ssh/config.d/homelab-join` and pins the host keys |
@@ -55,7 +55,7 @@ Only the **home Wi-Fi** (192.168.0.0/24) can reach it. Plain HTTP, on the owner'
 | Goal | Do this |
 |---|---|
 | Start / stop / status | `lab-start` / `lab-stop` / `lab-status` (section 0) |
-| Platform health | `kubectl -n argocd get applications` (16 apps, all Synced/Healthy) and `kubectl get pods -A \| grep -v Running` |
+| Platform health | `kubectl -n argocd get applications` (15 apps since 2026-12-11, all Synced/Healthy) and `kubectl get pods -A \| grep -v Running` |
 | Change a platform tool | edit `homelab/platform/apps/*.yaml` (chart + version) or `values/<tool>.yaml`, commit, push to `feat/playground`; Argo CD syncs. New namespace or Helm repo: add it to `platform/project.yaml` and `kubectl apply -f` it by hand. See [`platform/README.md`](platform/README.md) |
 | Playground healthy? | `ssh homelab-1-wsl '~/platform-lab/playground/play doctor'` (rebuild: `.../playground/setup/up.sh`) |
 | Update the box's checkout | `ssh homelab-1-wsl 'cd ~/platform-lab && git pull --ff-only origin feat/playground'` |

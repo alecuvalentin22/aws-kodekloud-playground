@@ -282,7 +282,6 @@ homelab/mac/lan-dns.sh --uninstall      # undo on the lab: removes the rules, st
 | `http://argocd.lab.internal` | Argo CD | `argocd.192.168.0.23.nip.io` |
 | `http://grafana.lab.internal` | Grafana | `grafana.192.168.0.23.nip.io` |
 | `http://jenkins.lab.internal` | Jenkins (platform) | `jenkins.192.168.0.23.nip.io` |
-| `http://artifactory.lab.internal` | Artifactory | `artifactory.192.168.0.23.nip.io` |
 | `http://backstage.lab.internal` | Backstage | `backstage.192.168.0.23.nip.io` |
 | `http://registry.lab.internal` | registry UI (basic auth) | `registry.192.168.0.23.nip.io` |
 | `http://headlamp.lab.internal` | Headlamp | `headlamp.192.168.0.23.nip.io` |
@@ -457,7 +456,7 @@ Test it without sleeping: `homelab/mac/lab.sh idle-check --dry-run` prints the d
 
 **How long a wake takes** (measured 2026-10-18 on homelab-1; see the table at the bottom for the
 full numbers): the RKE2 API answers after ~40 s, 3/3 nodes Ready after ~3 min, apps after ~12 min,
-Artifactory ~20 min. Plan for 15-20 minutes before everything is green, the same as after a power cut.
+Artifactory ~20 min (2026-10; Artifactory was removed 2026-12-11, so expect less). Plan for 10-15 minutes before everything is green, the same as after a power cut.
 A sleep takes about 4 minutes (VMs stop in 90-115 s each; the agents in parallel).
 
 **Backups** (`homelab-backup-etcd`) skip with exit 0 and a log line while `rke2-s1` is not running.
