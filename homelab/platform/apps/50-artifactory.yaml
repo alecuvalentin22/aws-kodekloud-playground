@@ -17,6 +17,13 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "5"
+  # Added 2026-12-11, one push BEFORE this file is deleted (Harbor replaces
+  # Artifactory). Without it, pruning this Application from the root app would
+  # leave the whole workload running, orphaned. With it, deleting the
+  # Application cascades to everything Argo created (StatefulSet, Deployments,
+  # Services, ConfigMaps); PVCs, hand-made Secrets and the namespace survive.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: homelab
   destination:
