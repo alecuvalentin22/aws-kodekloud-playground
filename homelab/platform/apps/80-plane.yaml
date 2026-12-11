@@ -1,4 +1,4 @@
-# Wave 8, after everything else (it serves the interview drills, nothing in the
+# PAUSED since 2026-12-11 (see `sources:` below). Wave 8, after everything else (it serves the interview drills, nothing in the
 # platform depends on it). Plane Community Edition, the Jira-like tracker, at
 # http://tracker.192.168.0.23.nip.io. Chart plane-ce 1.8.4 (2026-09-29), Plane
 # v1.4.2 (2026-08-23); see values/plane.yaml.
@@ -20,18 +20,35 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: plane
+  # PAUSED 2026-12-11 (Day 0, freeing RAM for Harbor): only the LimitRange is
+  # rendered, so Argo prunes every Deployment, StatefulSet, Service, Job,
+  # ConfigMap and the Ingress. The plane-ce chart cannot scale to zero: its
+  # Deployments are `replicas: {{ .Values.x.replicas | default 1 }}` (0 renders
+  # as 1) and its StatefulSets have no replica key. The four PVCs (Plane's
+  # data) are not Argo-tracked, so pruning leaves them; the hand-made Secrets
+  # and the namespace stay too. Never delete the namespace: the StorageClass
+  # reclaim policy is Delete.
+  #
+  # RESUME: replace the `sources:` block below with the one in the comment
+  # (or `git revert` the pause commit). The StatefulSets re-bind the same PVCs
+  # by name; allow 3-5 minutes. The migrate/bucket Jobs run again (idempotent).
+  #
+  #   sources:
+  #     - repoURL: https://helm.plane.so
+  #       chart: plane-ce
+  #       targetRevision: 1.8.4
+  #       helm:
+  #         releaseName: plane
+  #         valueFiles:
+  #           - $values/homelab/platform/values/plane.yaml
+  #     - repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
+  #       targetRevision: feat/playground
+  #       ref: values
+  #     # LimitRange for the chart's resource-less datastores and Jobs.
+  #     - repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
+  #       targetRevision: feat/playground
+  #       path: homelab/platform/manifests/plane
   sources:
-    - repoURL: https://helm.plane.so
-      chart: plane-ce
-      targetRevision: 1.8.4
-      helm:
-        releaseName: plane
-        valueFiles:
-          - $values/homelab/platform/values/plane.yaml
-    - repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
-      targetRevision: feat/playground
-      ref: values
-    # LimitRange for the chart's resource-less datastores and Jobs.
     - repoURL: https://github.com/alecuvalentin22/aws-kodekloud-playground.git
       targetRevision: feat/playground
       path: homelab/platform/manifests/plane

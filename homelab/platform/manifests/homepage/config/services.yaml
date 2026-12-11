@@ -39,10 +39,11 @@
     - Backstage:
         icon: backstage.png
         href: http://backstage.192.168.0.23.nip.io
-        description: "Developer portal and service catalog"
-        siteMonitor: http://backstage.backstage.svc.cluster.local:7007/.backstage/health/v1/liveness
-        namespace: backstage
-        podSelector: app.kubernetes.io/name=backstage
+        description: "PAUSED (0 replicas) - resume: values/backstage.yaml"
+        # Paused 2026-12-11 (README "Day 0 changes"); restore these three lines on resume:
+        # siteMonitor: http://backstage.backstage.svc.cluster.local:7007/.backstage/health/v1/liveness
+        # namespace: backstage
+        # podSelector: app.kubernetes.io/name=backstage
     - Headlamp:
         icon: kubernetes.png
         href: http://headlamp.192.168.0.23.nip.io
@@ -88,10 +89,11 @@
     - Tracker:
         icon: plane.png
         href: http://tracker.192.168.0.23.nip.io/interview-prep/
-        description: "Plane: one ticket per drill (login admin@homelab.local)"
-        siteMonitor: http://plane-api.plane.svc.cluster.local:8000/api/instances/
-        namespace: plane
-        podSelector: app.name=plane-plane-api
+        description: "PAUSED (not running, data kept) - resume: apps/80-plane.yaml"
+        # Paused 2026-12-11 (README "Day 0 changes"); restore these three lines on resume:
+        # siteMonitor: http://plane-api.plane.svc.cluster.local:8000/api/instances/
+        # namespace: plane
+        # podSelector: app.name=plane-plane-api
 
 - Cluster:
     - Kubernetes API:

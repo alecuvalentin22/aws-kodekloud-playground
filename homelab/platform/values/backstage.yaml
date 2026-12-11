@@ -17,6 +17,9 @@
 #   cluster    name eks -> rke2
 #   catalog    main -> feat/playground
 backstage:
+  # PAUSED 2026-12-11 (Day 0, freeing RAM for Harbor). To resume: set this to 1
+  # (or delete the line). No PVC (SQLite in memory), so nothing is lost either way.
+  replicas: 0
   args:
     - --config
     - app-config.yaml
