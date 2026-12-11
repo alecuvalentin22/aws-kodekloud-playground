@@ -26,6 +26,15 @@ frontend lan_http
 
 frontend lan_https
     bind 0.0.0.0:{{ homelab_lan_ingress_https_port }}
+{% if homelab_lan_sni_routes | length > 0 %}
+    # TLS passthrough by SNI (the ClientHello is read, never decrypted). A name that matches no
+    # route, and anything that is not TLS (after the delay), goes to the default backend as before.
+    tcp-request inspect-delay 5s
+    tcp-request content accept if { req.ssl_hello_type 1 }
+{% for r in homelab_lan_sni_routes %}
+    use_backend sni_{{ r.name }} if { req.ssl_sni -i -m end {{ r.suffix }} }
+{% endfor %}
+{% endif %}
     default_backend rke2_https
 
 backend rke2_http
@@ -42,6 +51,16 @@ backend rke2_https
     server {{ vm.name }} {{ vm.ip }}:{{ homelab_lan_ingress_backend_https_port }}
 {% endfor %}
 
+{% for r in homelab_lan_sni_routes %}
+# SNI route {{ r.name }}: *{{ r.suffix }} -> every node :{{ r.backend_port }} (health-checked; DOWN until something listens there)
+backend sni_{{ r.name }}
+    balance leastconn
+    default-server check inter {{ homelab_lan_ingress_check_inter }} fall {{ homelab_lan_ingress_check_fall }} rise {{ homelab_lan_ingress_check_rise }} on-marked-down shutdown-sessions
+{% for vm in homelab_vms %}
+    server {{ vm.name }} {{ vm.ip }}:{{ r.backend_port }}
+{% endfor %}
+
+{% endfor %}
 {% for f in homelab_lan_tcp_forwards %}
 # {{ f.name }}: {{ f.bind | default('0.0.0.0') }}:{{ f.port }} -> {{ f.backends | join(',') }}:{{ f.backend_port }}
 frontend fwd_{{ f.name }}

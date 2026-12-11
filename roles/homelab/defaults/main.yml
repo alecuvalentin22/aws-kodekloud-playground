@@ -90,6 +90,15 @@ homelab_lan_ingress_check_rise: 2
 # Read-only stats page, loopback only (never reachable from the LAN).
 homelab_lan_ingress_stats_port: 8404
 
+# SNI routes on the HTTPS port (TLS passthrough, no decryption): a ClientHello whose server name ends
+# in `suffix` goes to every node's `backend_port` instead of the ingress-nginx backend. Larchwood
+# program: the trainee's own gateway answers *.lw.lab.internal on NodePort 30443 on every node
+# (the lab's side of the contract, homelab/README.md "Larchwood infrastructure"). Nothing listens
+# there until she deploys it, so these backends are DOWN until then; connections to them are then
+# refused. Names that match no route are unaffected.
+homelab_lan_sni_routes:
+  - {name: larchwood, suffix: .lw.lab.internal, backend_port: 30443}
+
 # Extra TCP passthrough forwards, one HAProxy frontend+backend each. Keep the port
 # list in step with -Ports in homelab/windows/lan-ingress.ps1 (the firewall side).
 #   port          what the LAN connects to
