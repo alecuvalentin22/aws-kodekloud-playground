@@ -216,3 +216,9 @@
   ansible.builtin.import_tasks: power.yml
   when: homelab_power | bool
   tags: [power]
+
+# --- The lab's root CA, generated on the box (never in git) ------------------------------------
+- name: Lab root CA
+  ansible.builtin.import_tasks: pki.yml
+  when: homelab_pki | bool
+  tags: [pki]

@@ -169,6 +169,14 @@ homelab_power_wake_at: "07:30:00"
 # Idle sleep: this many hours of continuous idle (no SSH session into WSL, no new
 # session through HAProxy), checked every 15 minutes. 0 = disabled.
 homelab_power_idle_hours: 3
+# Master switch for idle sleep only (the 01:00 sleep and 07:30 wake are untouched).
+# false = homelab-idle.timer stopped and disabled and the box's settings say 0 h.
+# false for the Larchwood program (2026-12), so the lab never sleeps under the
+# trainee in the daytime. Back on: set true (or delete the override) and run
+#   ansible-playbook -i homelab/inventory.ini playbooks/homelab.yml --tags idle_sleep
+homelab_idle_sleep_enabled: false
+# What the box actually uses: 0 while the switch is off.
+homelab_power_idle_hours_effective: "{{ homelab_power_idle_hours if homelab_idle_sleep_enabled | bool else 0 }}"
 # Idle sleep only fires from this hour (inclusive) to that hour (exclusive),
 # wrapping midnight: 8 -> 1 means 08:00-01:00. The night is the schedule's job.
 homelab_power_idle_from: 8
@@ -182,3 +190,14 @@ homelab_power_wake_timeout: 600
 # and the optional static Jenkins agent (playground/setup/static-agent.sh).
 homelab_power_extra_containers: [kind-registry]
 homelab_power_static_container: pg-static-01
+
+# --- Lab root CA (tasks/pki.yml, --tags pki) --------------------------------------------------
+# Generated on the box in /etc/homelab/pki (root only), never in git. The public certificate is
+# copied back to homelab/pki/larchwood-lab-root-ca.crt; roles/rke2_cluster distributes it to the
+# nodes (system trust store + containerd, rke2_cluster_registry_tls).
+homelab_pki: true
+homelab_pki_ca_cn: Larchwood Lab Root CA
+homelab_pki_ca_days: 3650
+# The CA may only vouch for these names (X.509 nameConstraints, critical).
+homelab_pki_permitted_dns: lab.internal
+homelab_pki_repo_cert: "{{ playbook_dir }}/../homelab/pki/larchwood-lab-root-ca.crt"

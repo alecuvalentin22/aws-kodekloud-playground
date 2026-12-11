@@ -1,0 +1,91 @@
+---
+# The lab's own root CA ("Larchwood Lab Root CA"), generated ON THE BOX and never in git.
+#
+#   /etc/homelab/pki/ca.key   root-only (0600)   the private key; leaves this box only inside the
+#                                                trainee's home folder (homelab/mac/onboard-trainee.sh)
+#   /etc/homelab/pki/ca.crt   0644               the public certificate
+#
+# Idempotent: nothing is regenerated while ca.key and ca.crt exist (regenerating would break every
+# certificate already issued). The public half is copied back into the repo
+# (homelab/pki/larchwood-lab-root-ca.crt: public by design, the source of the nodes' trust) and into
+# the box's own trust store. Run: --tags pki
+#
+# ECDSA P-256, 10 years, CA:TRUE pathlen 0 (it signs leaves only), name-constrained to
+# lab.internal and its subdomains (critical): even a stolen key cannot mint a trusted
+# certificate for google.com. nip.io names are NOT covered on purpose.
+
+- name: PKI directory (root only)
+  ansible.builtin.file:
+    path: /etc/homelab/pki
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Root CA key and certificate (only when missing)
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    d=/etc/homelab/pki
+    cat > "$d/openssl.cnf" <<'CNF'
+    [req]
+    distinguished_name = dn
+    x509_extensions   = v3_ca
+    prompt            = no
+    [dn]
+    O  = Larchwood
+    CN = {{ homelab_pki_ca_cn }}
+    [v3_ca]
+    basicConstraints       = critical, CA:TRUE, pathlen:0
+    keyUsage               = critical, keyCertSign, cRLSign
+    subjectKeyIdentifier   = hash
+    nameConstraints        = critical, permitted;DNS:{{ homelab_pki_permitted_dns }}
+    CNF
+    openssl ecparam -name prime256v1 -genkey -noout -out "$d/ca.key.tmp"
+    openssl req -x509 -new -key "$d/ca.key.tmp" -sha256 -days {{ homelab_pki_ca_days }} \
+      -config "$d/openssl.cnf" -out "$d/ca.crt.tmp"
+    chmod 600 "$d/ca.key.tmp"; chmod 644 "$d/ca.crt.tmp"
+    mv "$d/ca.key.tmp" "$d/ca.key"; mv "$d/ca.crt.tmp" "$d/ca.crt"
+  args:
+    executable: /bin/bash
+    creates: /etc/homelab/pki/ca.crt
+
+- name: Key and certificate permissions
+  ansible.builtin.file:
+    path: "/etc/homelab/pki/{{ item.f }}"
+    owner: root
+    group: root
+    mode: "{{ item.m }}"
+  loop: [{f: ca.key, m: "0600"}, {f: ca.crt, m: "0644"}]
+
+- name: The certificate matches the key
+  ansible.builtin.shell: |
+    set -o pipefail
+    a=$(openssl x509 -in /etc/homelab/pki/ca.crt -noout -pubkey | sha256sum)
+    b=$(openssl pkey -in /etc/homelab/pki/ca.key -pubout | sha256sum)
+    [ "$a" = "$b" ]
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: The box trusts its own CA (curl, kubectl, docker pulls from Harbor)
+  ansible.builtin.copy:
+    src: /etc/homelab/pki/ca.crt
+    remote_src: true
+    dest: /usr/local/share/ca-certificates/larchwood-lab-root-ca.crt
+    owner: root
+    group: root
+    mode: "0644"
+  register: homelab_pki_box_trust
+
+- name: update-ca-certificates
+  ansible.builtin.command: update-ca-certificates
+  when: homelab_pki_box_trust.changed
+  changed_when: true
+
+# The PUBLIC certificate goes back to the repo checkout on the controller.
+- name: Public certificate into the repo (homelab/pki/larchwood-lab-root-ca.crt)
+  ansible.builtin.fetch:
+    src: /etc/homelab/pki/ca.crt
+    dest: "{{ homelab_pki_repo_cert }}"
+    flat: true

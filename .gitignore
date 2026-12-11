@@ -14,3 +14,7 @@ terraform.tfvars
 tfplan
 tfplan*
 *.tfplan
+
+# Lab CA: only the PUBLIC certificate is tracked; the key lives on the lab box (/etc/homelab/pki, root only).
+homelab/pki/*.key
+homelab/pki/*.pem

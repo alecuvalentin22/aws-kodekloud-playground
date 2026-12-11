@@ -16,6 +16,7 @@
     mode: "0755"
 
 - name: homelab-power settings
+  tags: [power, idle_sleep]
   ansible.builtin.template:
     src: homelab-power.conf.j2
     dest: /etc/homelab-power.conf
@@ -122,9 +123,18 @@
   loop:
     - {name: homelab-sleep.timer, enable: "{{ homelab_power_sleep_at | length > 0 }}"}
     - {name: homelab-wake.timer, enable: "{{ homelab_power_wake_at | length > 0 }}"}
-    - {name: homelab-idle.timer, enable: "{{ homelab_power_idle_hours | int > 0 }}"}
+    - {name: homelab-idle.timer, enable: "{{ homelab_power_idle_hours_effective | int > 0 }}"}
   loop_control:
     label: "{{ item.name }}"
+
+# `--tags idle_sleep` touches ONLY the idle timer and the settings file above: it never
+# starts the sleep/wake timers, so it is safe during a `lab-stop` hold (unlike --tags power).
+- name: homelab-idle.timer follows homelab_idle_sleep_enabled
+  tags: [idle_sleep]
+  ansible.builtin.systemd:
+    name: homelab-idle.timer
+    enabled: "{{ homelab_power_idle_hours_effective | int > 0 }}"
+    state: "{{ 'started' if homelab_power_idle_hours_effective | int > 0 else 'stopped' }}"
 
 - name: homelab-power-boot.service enabled (runs at boot, not now)
   ansible.builtin.systemd:
