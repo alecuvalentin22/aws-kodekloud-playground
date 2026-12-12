@@ -12,3 +12,4 @@ metadata:
 data:
   policy.csv: |
     g, homepage, role:readonly
+    g, antonia, role:readonly

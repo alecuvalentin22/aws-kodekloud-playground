@@ -34,6 +34,9 @@ data:
   # login), read-only via argocd-rbac-cm.yaml. Its token lives in the Secret
   # homepage/homepage-widgets (HOMEPAGE_VAR_ARGOCD_KEY), never in git.
   accounts.homepage: apiKey
+  # The Larchwood trainee: UI login, read-only (argocd-rbac-cm.yaml). Her password
+  # is set with `argocd account update-password`, never in git.
+  accounts.antonia: login
   resource.customizations.health.argoproj.io_Application: |
     hs = {}
     hs.status = "Progressing"
